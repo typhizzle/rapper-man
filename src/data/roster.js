@@ -16,6 +16,23 @@
 // Other genre keys: pop_music, hiphop, rnb, country, rock, electronic, gospel, kpop
 // Owner-supplied genres are used exactly as given; add new keys to OTHER_GENRES in options.js.
 
+// Career tiers, lowest to highest, with the starting rapper population of each (total 150,000).
+// All-Timers is its own tier (owner's rule), between Great and GOAT.
+// GOAT starts with exactly the owner's 12. Nobody is handed GOAT: an artist (or the player) only
+// joins by reaching GOAT-level career thresholds (fans, sales, hits, awards, longevity) in Phase 3.
+// Spots removed from the upper tiers go to Unknown so the total stays 150,000.
+export const TIERS = [
+  { id: 'unknown',     name: 'Unknown',       start: 100_288 },
+  { id: 'underground', name: 'Underground',   start: 35_000 },
+  { id: 'upandcoming', name: 'Up-and-Coming', start: 10_000 },
+  { id: 'breakout',    name: 'Breakout',      start: 3_000 },
+  { id: 'wellknown',   name: 'Well-Known',    start: 1_000 },
+  { id: 'famous',      name: 'Famous',        start: 400 },
+  { id: 'great',       name: 'Great',         start: 250 },
+  { id: 'alltimers',   name: 'All-Timers',    start: 50 },
+  { id: 'goat',        name: 'GOAT',          start: 12 },
+];
+
 export const ROSTER_LISTS = [
   { id: 'unknown', title: 'Top Unknown Rappers', tier: 'Unknown', shuffle: true, artists: [
     { name: 'Pork the 3rd', genres: ['meme'] },
@@ -65,8 +82,7 @@ export const ROSTER_LISTS = [
     { name: 'Hippie Orange', genres: ['emo'] },
     { name: 'Big Dumpy', genres: ['mumble'] },
   ] },
-  // "All-Timers" mapped to the Great tier (the tier just below GOAT).
-  { id: 'great', title: 'All-Timers', tier: 'Great', shuffle: true, artists: [
+  { id: 'alltimers', title: 'All-Timers', tier: 'All-Timers', shuffle: true, artists: [
     { name: 'The Past', genres: ['mumble'] },
     { name: 'Tractor Scoot', genres: ['trap'] },
     { name: 'Juicy Earth', deceased: true, genres: ['emo'] },

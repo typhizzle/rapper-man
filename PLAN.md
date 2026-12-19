@@ -37,7 +37,7 @@
 - **Guns:** detailed models (slide, barrel, sights, grip, magazine, muzzle flash) with aim, recoil, reload, hit-reaction and fall animations. Investigations stay abstract and game-focused.
 - **Mobile aiming works like Fortnite mobile:** you aim, and it fires automatically while an enemy is under the crosshair. Auto-fire can be turned off in settings.
 - **Shootouts only happen where they make sense** (mostly the hood and some industrial or nightlife spots, late at night, rivals). They're rare unless the player starts them.
-- **Getting caught (owner's rules):** you only get caught if someone *sees* the crime. Each NPC with a clear line of sight when it happens is a witness, and police who see it themselves always count. In the hood, each witness has a **0.5%** chance of being a snitch for ordinary crimes (fights, robbery, illegal deals). For **murder** it's **15%**. No witnesses means no case, but there's no gameplay for hiding evidence.
+- **Getting caught (owner's rules):** you only get caught if someone *sees* the crime. Each NPC with a clear line of sight when it happens is a witness, and police who see it themselves always count. Being a snitch is a fixed trait of each person. In the hood, **0.5%** of people snitch on ordinary crimes (fights, robbery, illegal deals) and **15%** on murder. Everywhere else it's **7%** for ordinary crimes and **83%** for murder (`src/systems/witness.js`). No witnesses means no case, but there's no gameplay for hiding evidence.
 - **Arrest and court:** a snitch or police sighting raises heat. Police then come looking, and you can be arrested. Sentences depend on the crime and your record, and money for a lawyer can shorten them.
 - **Prison:** a real place you serve time in, not a "game over" screen. Time passes faster inside. You can write lyrics in your cell, work prison jobs, use the yard and make or lose contacts. The rap world keeps moving while you're away: fans drift off, though some genres gain street cred. You're released when the sentence ends, and the conviction stays on your record.
 - Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
@@ -59,4 +59,4 @@
 Next up: Phase 2 (studio, imports, lyrics editor with 16 bars and a 75-word minimum, releases, streams).
 
 ## Open questions for the owner
-1. **"All-Timers"**: is it the Famous tier, the Great tier (current setting), or a separate list like Hottest?
+- (answered) All-Timers is its own tier, between Great and GOAT.
