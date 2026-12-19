@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Rapper Man</title>
+<meta name="claude:search" content="Rapper Man is a 3D open-world rapper career and life simulator played in the browser. You design your artist in a detailed character creator, start in a modest home, and explore a city with six districts on foot, talking to residents, shopping and taking taxis, with progress saved automatically. It looks like a low-poly sandbox city game with a poster-style deep wine and yellow interface, playable with keyboard, controller or touch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--wine:#2a0d14;--wine2:#3d1420;--cream:#f6efe6;--gold:#ffd23f;--red:#e8322b;--ink:#1a0a0e;--line:rgba(246,239,230,.18)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--wine);color:var(--cream);font:16px/1.45 Archivo,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,h3,.display{font-family:Anton,Impact,"Arial Black",sans-serif;font-weight:400;letter-spacing:.01em;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 18px;background:var(--cream);color:var(--ink);font-weight:800}
+button.ghost{background:transparent;color:var(--cream);border:2px solid var(--line)}
+button.gold{background:var(--gold);color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0;z-index:20}
+/* ---------- title ---------- */
+#title{display:grid;place-items:center;background:radial-gradient(120% 90% at 70% 110%,#7a1426 0%,var(--wine) 55%);overflow:auto;padding:24px}
+#title .wrap{width:min(560px,100%);display:grid;gap:18px}
+#title h1{font-size:clamp(64px,15vw,132px);color:var(--gold);text-shadow:6px 6px 0 var(--red)}
+#title .tag{font-size:18px;max-width:46ch;opacity:.9}
+#title .btns{display:grid;gap:10px}
+#title .btns button{height:50px;font-size:16px}
+.slots{display:grid;gap:10px}
+.slot{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;background:rgba(26,10,14,.75);border:2px solid var(--line);border-radius:14px;padding:10px 12px}
+.slot .n{font-family:Anton,Impact,sans-serif;font-size:28px;color:var(--gold);width:28px;text-align:center}
+.slot b{display:block}.slot small{opacity:.8;font-size:13px}
+.slot .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.slot .acts button{min-height:42px;padding:0 14px}
+.status{font-size:13px;opacity:.85}
+.mic{position:absolute;right:6vw;bottom:0;width:min(34vw,300px);opacity:.9;pointer-events:none}
+/* ---------- creator ---------- */
+#creator{display:grid;grid-template-columns:minmax(320px,440px) 1fr;grid-template-rows:minmax(0,1fr);pointer-events:none}
+#creator .side{min-height:0;overflow:hidden;pointer-events:auto;background:rgba(26,10,14,.94);border-right:1px solid var(--line);display:flex;flex-direction:column;height:100%}
+#creator header{padding:16px 18px 8px}
+#creator header h2{font-size:34px;color:var(--gold)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 18px 10px;scrollbar-width:none}
+.tabs button{flex:none;min-height:38px;padding:0 12px;background:transparent;color:var(--cream);border:2px solid var(--line);font-weight:600}
+.tabs button.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+.fields{flex:1;min-height:0;overflow:auto;padding:6px 18px 18px;display:grid;gap:14px;align-content:start}
+.field label{display:block;font-size:13px;font-weight:600;opacity:.85;margin-bottom:6px}
+.field input[type=text],.field input[type=number],.field select{width:100%;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--wine2);padding:0 12px;font-size:16px}
+.field input[type=range]{width:100%;accent-color:var(--gold);height:30px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;padding:0 12px;background:var(--wine2);color:var(--cream);border:2px solid transparent;font-weight:600}
+.chips button.on{border-color:var(--gold);color:var(--gold)}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:36px;height:36px;min-height:0;padding:0;border-radius:50%;border:3px solid rgba(0,0,0,.25)}
+.sw button.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--ink)}
+.hint{font-size:13px;opacity:.75;margin-top:4px}
+.err{color:#ff8a80;font-size:13px}
+#creator footer{display:flex;gap:10px;padding:12px 18px 18px;border-top:1px solid var(--line)}
+#creator footer button{flex:1}
+.homecard{display:block;width:100%;text-align:left;background:var(--wine2);color:var(--cream);border:2px solid transparent;padding:10px 12px;border-radius:12px;font-weight:400;min-height:0}
+.homecard.on{border-color:var(--gold)}
+.homecard b{display:block}
+.homecard small{opacity:.8}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#hud .tl{position:absolute;left:14px;top:12px;display:grid;gap:2px;text-shadow:0 1px 3px #000}
+#hud .tl .time{font-family:Anton,Impact,sans-serif;font-size:30px}
+#hud .tl .where{font-weight:800;color:var(--gold)}
+#hud .tr{position:absolute;right:14px;top:12px;display:grid;gap:6px;justify-items:end;text-shadow:0 1px 3px #000}
+#hud .cash{font-family:Anton,Impact,sans-serif;font-size:30px;color:#9cff8a}
+.bar{width:150px;height:9px;background:rgba(0,0,0,.45);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold)}
+.barrow{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:600}
+#minimap{position:absolute;right:14px;bottom:14px;width:170px;height:170px;border-radius:50%;border:3px solid var(--cream);box-shadow:0 4px 18px rgba(0,0,0,.5);background:#222}
+#prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);background:rgba(26,10,14,.88);padding:10px 16px;border-radius:12px;font-weight:800;border:2px solid var(--gold);pointer-events:auto;cursor:pointer}
+#prompt kbd{background:var(--gold);color:var(--ink);border-radius:6px;padding:1px 8px;margin-right:8px;font-family:inherit}
+#savestat{position:absolute;left:14px;bottom:10px;font-size:12px;opacity:.85;text-shadow:0 1px 2px #000}
+#toasts{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
+.toast{background:rgba(26,10,14,.9);border-left:4px solid var(--gold);padding:8px 14px;border-radius:8px;font-weight:600;animation:tin .25s ease}
+@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+#hudbtns{position:absolute;left:14px;top:112px;display:grid;gap:8px;pointer-events:auto}
+#hudbtns button{min-height:40px;padding:0 12px;background:rgba(26,10,14,.8);color:var(--cream);border:2px solid var(--line);font-weight:600;font-size:14px}
+/* ---------- panels ---------- */
+#panel{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(10,4,6,.55);padding:16px}
+#panel .card{width:min(640px,100%);max-height:100%;overflow:auto;background:var(--wine);border:2px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#panel h2{font-size:34px;color:var(--gold);margin-bottom:8px}
+#panel .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+#panel .list{display:grid;gap:8px;margin-top:10px}
+#panel .item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--wine2);border-radius:12px;padding:10px 12px}
+#panel .item small{opacity:.8;display:block}
+#panel textarea{width:100%;height:110px;background:var(--wine2);border:2px solid var(--line);border-radius:10px;color:var(--cream);padding:8px;font-size:13px;-webkit-user-select:text;user-select:text}
+.mapwrap{position:relative;width:min(520px,100%);aspect-ratio:1;margin:8px auto 0}
+.mapwrap canvas{width:100%;height:100%;border-radius:12px}
+.mapwrap .dlabel{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+/* dialogue */
+#dialog{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100% - 24px));z-index:25;background:rgba(26,10,14,.95);border:2px solid var(--gold);border-radius:16px;padding:14px 16px}
+#dialog .who{font-family:Anton,Impact,sans-serif;font-size:24px;color:var(--gold)}
+#dialog .meta{font-size:13px;opacity:.8}
+#dialog .say{margin:8px 0 10px;font-size:17px}
+#dialog .opts{display:grid;gap:6px}
+#dialog .opts button{text-align:left;background:var(--wine2);color:var(--cream);font-weight:600}
+/* touch controls */
+#touch{position:fixed;inset:0;pointer-events:none;z-index:11;display:none}
+body.touch.playing #touch{display:block}
+body.touch #hudbtns button .k{display:none}
+#stick{position:absolute;width:120px;height:120px;border-radius:50%;background:rgba(246,239,230,.12);border:2px solid rgba(246,239,230,.35);transform:translate(-50%,-50%);display:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;background:rgba(246,239,230,.6);transform:translate(-50%,-50%)}
+#tbtns{position:absolute;right:16px;bottom:200px;display:grid;grid-template-columns:repeat(2,64px);gap:10px;pointer-events:auto}
+#tbtns button{width:64px;height:64px;border-radius:50%;padding:0;background:rgba(26,10,14,.75);color:var(--cream);border:2px solid var(--line);font-size:13px}
+#tbtns button.on{background:var(--gold);color:var(--ink)}
+#tbtns .big{background:var(--gold);color:var(--ink)}
+#loading{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--wine);font-family:Anton,Impact,sans-serif;font-size:28px;color:var(--gold)}
+@media (max-width:760px){
+  #creator{grid-template-columns:1fr;grid-template-rows:38vh minmax(0,1fr)}
+  #creator .side{grid-row:2;border-right:0;border-top:1px solid var(--line)}
+  #creator header{padding:10px 14px 4px}#creator header h2{font-size:26px}
+  #minimap{width:120px;height:120px}
+  #hud .tl .time,#hud .cash{font-size:24px}
+  .bar{width:100px}
+  #hudbtns{top:100px}
+  #toasts{top:auto;bottom:150px;width:calc(100% - 24px)}
+  .toast{font-size:14px;text-align:center}
+}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}}
+</style>
+</head>
+<body>
+<div id="loading">Loading Rapper Man…</div>
+<canvas id="game"></canvas>
+
+<section id="title" class="screen hidden">
+  <div class="wrap">
+    <h1>Rapper<br>Man</h1>
+    <p class="tag">Start unknown. Build a name in a city that doesn't care who you are yet.</p>
+    <div class="slots" id="slots"></div>
+    <div class="btns"><button id="btnImport" class="ghost">Import save backup</button></div>
+    <p id="titleStatus" class="status">Looking for saves…</p>
+    <p class="status">Your game saves itself every second on this device. No account or connection needed.</p>
+  </div>
+</section>
+
+<section id="creator" class="screen hidden">
+  <div class="side">
+    <header><h2 id="creatorTitle">Create your artist</h2></header>
+    <nav class="tabs" id="ctabs"></nav>
+    <div class="fields" id="cfields"></div>
+    <footer><button id="cBack" class="ghost">Back</button><button id="cDone" class="gold">Start career</button></footer>
+  </div>
+</section>
+
+<div id="hud" class="hidden">
+  <div class="tl"><div class="time" id="hTime">9:00 AM</div><div id="hDate">Mon Jan 4, 2027</div><div class="where" id="hWhere">Third Ward · Houston</div></div>
+  <div class="tr">
+    <div class="cash" id="hCash">$0</div>
+    <div class="barrow">Energy <span class="bar"><i id="hEnergy"></i></span></div>
+    <div class="barrow">Hunger <span class="bar"><i id="hHunger"></i></span></div>
+  </div>
+  <div id="hudbtns"><button data-ui="map">Map<span class="k"> (M)</span></button><button data-ui="inventory">Bag<span class="k"> (I)</span></button><button data-ui="pause">Menu<span class="k"> (Esc)</span></button></div>
+  <canvas id="minimap" width="340" height="340"></canvas>
+  <div id="prompt" class="hidden"></div>
+  <div id="toasts"></div>
+  <div id="savestat"></div>
+</div>
+
+<div id="dialog" class="hidden"></div>
+<div id="panel" class="hidden"><div class="card" id="panelCard"></div></div>
+
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="tbtns">
+    <button data-act="jump">Jump</button><button data-act="interact" class="big">Use</button>
+    <button data-act="sprint">Run</button><button data-act="map">Map</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

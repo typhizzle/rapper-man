@@ -1,0 +1,482 @@
+// Rapper Man — boot, game flow (title → creator → world) and the frame loop.
+import * as THREE from 'three';
+import { game, newGameState } from './core/state.js';
+import { bus } from './core/events.js';
+import { findBestSave, listSlots, SLOTS, setSlot, currentSlot, saveNow, startAutosave, status as saveStatus, archiveCurrentSave, exportSaveText, importSaveText, snapshotForHot } from './systems/save.js';
+import * as cal from './systems/calendar.js';
+import { transact, spend, money } from './systems/economy.js';
+import { restore, sprintAllowed } from './systems/needs.js';
+import { CITIES } from './data/cities.js';
+import { HOMES } from './data/housing.js';
+import { DISTRICT_INFO, blockCenter } from './data/districts.js';
+import { GENRES, PERSONALITIES } from './data/options.js';
+import { buildAvatar } from './character/avatar.js';
+import { createCity, TAXI_STANDS, CURB } from './world/city.js';
+import { buildHomeInterior, buildStoreInterior, STORE_ITEMS } from './world/interiors.js';
+import { input, initInput, updateInput, endFrame, consume } from './player/input.js';
+import { PlayerController } from './player/controller.js';
+import { FollowCamera } from './player/camera.js';
+import { Pedestrians } from './npc/pedestrians.js';
+import { Traffic } from './npc/traffic.js';
+import * as talk from './npc/dialogue.js';
+import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
+import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
+import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, initPanels, esc } from './ui/panels.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
+// ---------------- renderer, scene, lights, sky ----------------
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1400);
+const hemi = new THREE.HemisphereLight(0xdfefff, 0x9a8a76, 1.25); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.2); sun.castShadow = true; scene.add(sun, sun.target);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 260 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+// gradient sky dome
+const skyU = { top: { value: new THREE.Color(0x4f9be0) }, bot: { value: new THREE.Color(0xcfe6f7) } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: skyU,
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying vec3 vP; void main(){ float h = clamp(vP.y*1.6+0.15,0.0,1.0); gl_FragColor = vec4(mix(bot, top, h),1.0); }' }));
+sky.frustumCulled = false; scene.add(sky);
+scene.fog = new THREE.Fog(0xcfe6f7, 120, 520);
+
+// creator preview scene
+const cScene = new THREE.Scene();
+cScene.background = new THREE.Color(0x3d1420);
+cScene.add(new THREE.HemisphereLight(0xffffff, 0x553040, 1.4));
+const key = new THREE.DirectionalLight(0xfff0dd, 2.4); key.position.set(2, 4, 3); cScene.add(key);
+const rim = new THREE.DirectionalLight(0xffd23f, 1.6); rim.position.set(-3, 2, -3); cScene.add(rim);
+const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.4, 0.12, 40), new THREE.MeshLambertMaterial({ color: 0x1a0a0e })); disc.position.y = -0.06; cScene.add(disc);
+const discRing = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.025, 6, 60), new THREE.MeshBasicMaterial({ color: 0xffd23f })); discRing.rotation.x = Math.PI / 2; cScene.add(discRing);
+let cAvatar = null, cYaw = 0.5, cDrag = null;
+
+// ---------------- runtime state (not saved; rebuilt from game.state) ----------------
+const R = {
+  mode: 'boot', city: null, theme: null, world: null, interior: null, interiorKind: null,
+  player: null, cam: new FollowCamera(camera), peds: null, traffic: null, talking: null,
+  focus: null, quality: 'medium', lowEnergyWarned: false,
+};
+
+function applyQuality() {
+  const q = game.state ? game.state.settings.quality : 'auto';
+  R.quality = q === 'auto' ? (isTouch ? 'low' : 'medium') : q;
+  const pr = { low: 1, medium: Math.min(1.5, devicePixelRatio), high: Math.min(2, devicePixelRatio) }[R.quality];
+  renderer.setPixelRatio(pr);
+  renderer.shadowMap.enabled = R.quality !== 'low';
+  sun.shadow.mapSize.setScalar(R.quality === 'high' ? 2048 : 1024);
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  if (R.peds) R.peds.setMax({ low: 10, medium: 18, high: 26 }[R.quality]);
+  if (R.traffic) R.traffic.setMax({ low: 6, medium: 12, high: 16 }[R.quality]);
+  if (game.state) { R.cam.invertY = game.state.settings.invertY; R.cam.sens = game.state.settings.sensitivity; }
+}
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.clearViewOffset();
+  if (R.mode === 'creator') {
+    if (w > 760) camera.setViewOffset(w, h, -Math.min(440, w * 0.4) / 2, 0, w, h);
+    else camera.setViewOffset(w, h, 0, (h - h * 0.38) / 2, w, h);
+  }
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// ---------------- title screen: four save slots ----------------
+let slotSaves = {}, armed = { n: 0, t: 0 };
+async function showTitle() {
+  R.mode = 'title'; document.body.classList.remove('playing');
+  $('hud').classList.add('hidden'); $('title').classList.remove('hidden');
+  $('titleStatus').textContent = 'Looking for saves…';
+  slotSaves = await listSlots();
+  renderSlots();
+  // private cloud copies (when hosted with storage) can arrive later; use any that are newer
+  listSlots({ waitCloud: true }).then((all) => {
+    if (R.mode !== 'title') return; let changed = false;
+    for (const n of SLOTS) { const b = all[n]; if (b && (!slotSaves[n] || b.s.savedAt > slotSaves[n].s.savedAt)) { slotSaves[n] = b; changed = true; } }
+    if (changed) renderSlots();
+  }).catch(() => {});
+}
+function slotLine(b) {
+  const s = b.s, day = Math.floor(s.calendar.minutes / 1440) + 1;
+  const src = { local: 'this device', 'local-prev': 'this device (previous copy)', mirror: 'backup copy', hot: 'page refresh', cloud: 'your private cloud copy' }[b.src] || b.src;
+  return `${CITIES[s.cityId] ? CITIES[s.cityId].name : ''} · day ${day} · ${money(s.finances.cash)} · saved ${new Date(s.savedAt).toLocaleString()} (${src})`;
+}
+function renderSlots() {
+  const filled = SLOTS.filter((n) => slotSaves[n]).length;
+  $('slots').innerHTML = SLOTS.map((n) => {
+    const b = slotSaves[n];
+    if (!b) return `<div class="slot"><div class="n">${n}</div><div><b>Empty slot</b><small>Start a new career here.</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="new">New career</button></div></div>`;
+    const replacing = armed.n === n && Date.now() - armed.t < 4000;
+    return `<div class="slot"><div class="n">${n}</div><div><b>${esc(b.s.player.artistName)}</b><small>${esc(slotLine(b))}</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="continue">Continue</button><button class="ghost" data-slot="${n}" data-do="new">${replacing ? 'Tap again to replace' : 'New'}</button></div></div>`;
+  }).join('');
+  $('titleStatus').textContent = filled ? `${filled} of 4 save slots used. Each slot autosaves every second.` : 'No saves found on this device — pick a slot and start a new career.';
+}
+$('slots').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-slot]'); if (!b) return;
+  const n = Number(b.dataset.slot);
+  if (b.dataset.do === 'continue') { setSlot(n); startGame(slotSaves[n].s); return; }
+  if (slotSaves[n] && !(armed.n === n && Date.now() - armed.t < 4000)) { armed = { n, t: Date.now() }; renderSlots(); setTimeout(() => { if (R.mode === 'title') renderSlots(); }, 4100); return; }
+  armed = { n: 0, t: 0 }; setSlot(n); startCreator();
+});
+$('btnImport').addEventListener('click', () => openImport(true));
+
+function openImport(fromTitle) {
+  openPanel(`<h2>Import save backup</h2><p>Paste a backup code, or choose a backup file.</p><textarea id="impText" placeholder="Paste backup here"></textarea>
+    <div class="row"><input type="file" id="impFile" accept=".json,.txt,application/json,text/plain"></div><p class="err" id="impErr"></p>
+    <p>Load it into slot (this replaces what's in that slot):</p>
+    <div class="row">${SLOTS.map((n) => `<button class="gold" data-action="doImport" data-n="${n}">Slot ${n}</button>`).join('')}<button class="ghost" data-action="close">Cancel</button></div>`, (act, ds) => {
+    if (act !== 'doImport') return;
+    const s = importSaveText($('impText').value);
+    if (!s) { $('impErr').textContent = 'That doesn\'t look like a Rapper Man save.'; return; }
+    closePanel(); if (!fromTitle) { saveNow('switch'); teardownWorld(); }
+    setSlot(Number(ds.n)); archiveCurrentSave(); s.savedAt = 0; startGame(s); saveNow('import');
+  });
+  $('impFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('impText').value = await f.text(); });
+}
+
+// ---------------- character creator ----------------
+function startCreator(editMode = false) {
+  R.mode = 'creator'; R.creatorEdit = editMode;
+  $('title').classList.add('hidden'); $('hud').classList.add('hidden'); document.body.classList.remove('playing');
+  resize();
+  openCreator({
+    mode: editMode ? 'edit' : 'new',
+    appearance: editMode ? game.state.player.appearance : undefined,
+    onChange: (a) => { if (cAvatar) cScene.remove(cAvatar); cAvatar = buildAvatar(a, { shadows: false }); cScene.add(cAvatar); },
+    onDone: ({ profile, appearance }) => {
+      closeCreator();
+      if (editMode) { game.state.player.appearance = appearance; R.mode = 'play'; resize(); swapPlayerAvatar(); saveNow('look'); toast('New look saved'); $('hud').classList.remove('hidden'); document.body.classList.add('playing'); return; }
+      archiveCurrentSave();
+      const home = HOMES[profile.homeType];
+      const s = newGameState({ ...profile, appearance, cash: home.cash });
+      startGame(s); saveNow('new');
+      toast(`Welcome to ${CITIES[s.cityId].name}, ${s.player.artistName}.`, 5000);
+      toast('Nobody knows your name yet. Explore the city — music arrives in Phase 2.', 6000);
+    },
+    onCancel: () => { closeCreator(); if (editMode) { R.mode = 'play'; resize(); $('hud').classList.remove('hidden'); document.body.classList.add('playing'); } else showTitle(); },
+  });
+}
+canvas.addEventListener('pointerdown', (e) => { if (R.mode === 'creator') cDrag = e.clientX; });
+addEventListener('pointerup', () => { cDrag = null; });
+addEventListener('pointermove', (e) => { if (R.mode === 'creator' && cDrag != null) { cYaw += (e.clientX - cDrag) * 0.01; cDrag = e.clientX; } });
+
+// ---------------- world setup ----------------
+function teardownWorld() {
+  if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear();
+  if (R.city) scene.remove(R.city.group); if (R.interior) scene.remove(R.interior.group);
+  if (R.player) R.player.avatar.removeFromParent();
+  R.city = R.interior = R.peds = R.traffic = R.player = null; closeDialog(); R.talking = null;
+}
+function startGame(s) {
+  teardownWorld();
+  game.state = s;
+  R.theme = CITIES[s.cityId] || CITIES.houston;
+  R.city = createCity(R.theme);
+  scene.add(R.city.group);
+  // only the player's own home door is usable; hide the others' markers
+  for (const it of R.city.interactables) if (it.target === 'home') { it.mine = it.homes.includes(s.home.type); it.marker.visible = it.mine; }
+  R.peds = new Pedestrians(scene, s.cityId); R.traffic = new Traffic(scene);
+  R.player = new PlayerController(buildAvatar(s.player.appearance)); scene.add(R.player.avatar);
+  applyQuality();
+  const loc = s.player.location || 'interior:home';
+  if (loc.startsWith('interior:')) enterInterior(loc.slice(9), true);
+  else { useCity(); const p = s.player.pos || homeDoor(); R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, s.player.rotY || 0); R.cam.snap(R.player.pos, R.player.rotY + Math.PI); }
+  R.mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing');
+  resize(); startAutosave();
+}
+function swapPlayerAvatar() { const a = buildAvatar(game.state.player.appearance); R.player.setAvatar(a); }
+function homeDoor() { const d = R.city.interactables.find((i) => i.target === 'home' && i.mine); return { x: d.x, z: d.z, ry: d.ry }; }
+function storeDoor(id) { return R.city.interactables.find((i) => i.target === 'store' && i.storeId === id); }
+
+function useCity() {
+  if (R.interior) { scene.remove(R.interior.group); R.interior = null; }
+  scene.add(R.city.group); R.world = R.city; scene.fog.near = 120; scene.fog.far = 520; sky.visible = true;
+  game.state.player.location = 'city';
+}
+function enterInterior(kind, fromLoad = false) {
+  const s = game.state;
+  if (!fromLoad && R.world === R.city) s.player.cityPos = { x: R.player.pos.x, z: R.player.pos.z };
+  if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear(); closeDialog(); R.talking = null;
+  scene.remove(R.city.group);
+  const it = kind === 'home' ? buildHomeInterior(s.home.type) : buildStoreInterior(kind.split(':')[1]);
+  it.group.position.set(0, 0, 0); scene.add(it.group);
+  const [W, D, H] = it.size;
+  R.interior = it; R.interiorKind = kind;
+  // walls and ceiling only render from inside, so the camera can sit outside the room and look in (cutaway view)
+  R.world = { resolve: it.resolve, groundY: () => 0, blocked: null };
+  scene.fog.near = 400; scene.fog.far = 900; sky.visible = false;
+  s.player.location = 'interior:' + kind;
+  R.player.place(it.spawn.x, 0, it.spawn.z, it.spawn.ry);
+  R.cam.dist = 6; R.cam.pitch = 0.55; R.cam.snap(R.player.pos, it.spawn.ry + Math.PI);
+}
+function exitInterior() {
+  const s = game.state, kind = R.interiorKind;
+  useCity();
+  const door = kind === 'home' ? R.city.interactables.find((i) => i.target === 'home' && i.mine) : storeDoor(kind.split(':')[1]);
+  const p = door ? { x: door.x + Math.sin(door.ry) * 0.6, z: door.z + Math.cos(door.ry) * 0.6 } : (s.player.cityPos || homeDoor());
+  const ry = door ? door.ry : 0;
+  R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, ry + Math.PI);
+}
+
+// ---------------- interactions ----------------
+function findFocus() {
+  const px = R.player.pos.x, pz = R.player.pos.z;
+  if (R.interior) {
+    let best = null, bd = 1.5;
+    for (const p of R.interior.points) { const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = p; } }
+    return best ? { type: 'point', p: best, label: best.label } : null;
+  }
+  let best = null, bd = 2;
+  for (const it of R.city.interactables) {
+    if (it.target === 'home' && !it.mine) continue;
+    const d = Math.hypot(it.x - px, it.z - pz); if (d < bd) { bd = d; best = it; }
+  }
+  if (best) return { type: 'city', it: best, label: best.label };
+  const ped = R.peds.nearest(px, pz, 2.3);
+  if (ped) { const k = talk.contactOf(ped.c); return { type: 'ped', ped, label: k ? `Talk to ${ped.c.firstName}` : 'Talk to this person' }; }
+  return null;
+}
+function interact(f) {
+  if (!f) return;
+  if (f.type === 'ped') return startTalk(f.ped);
+  if (f.type === 'city') {
+    const it = f.it;
+    if (it.kind === 'door' && it.target === 'home') return enterInterior('home');
+    if (it.kind === 'door' && it.target === 'store') return enterInterior('store:' + it.storeId);
+    if (it.kind === 'taxi') return openMap(true);
+  }
+  if (f.type === 'point') {
+    const k = f.p.kind;
+    if (k === 'exit') return exitInterior();
+    if (k === 'sleep') return sleep();
+    if (k === 'wardrobe') return startCreator(true);
+    if (k === 'fridge') return openInventory();
+    if (k === 'shop') return openShop();
+    if (k === 'homestudio') return toast('Your mic, interface and laptop. Recording and releasing songs arrive in Phase 2.', 4500);
+  }
+}
+function sleep() {
+  const s = game.state, h = cal.hour(cal.totalMinutes());
+  if (s.needs.energy > 75 && h > 7 && h < 20) { toast('You\'re not tired yet. Sleep when energy is low or after 8 PM.'); return; }
+  const slept = cal.skipTo(8);
+  restore('energy', 100); R.lowEnergyWarned = false;
+  saveNow('sleep');
+  toast(`You slept ${Math.round(slept / 60)} hours. ${cal.formatDate()}, 8:00 AM.`, 4000);
+}
+
+// ---------------- dialogue ----------------
+function startTalk(ped) {
+  R.talking = ped;
+  const c = ped.c, k = talk.contactOf(c);
+  renderTalk(talk.greeting(c), null);
+}
+function renderTalk(line, delta) {
+  const c = R.talking.c, k = talk.contactOf(c);
+  const meta = k ? `${talk.relationshipLabel(k.friendship)} · friendship ${k.friendship} · ${c.job}` : 'Stranger';
+  const d = delta ? `<span style="color:${delta > 0 ? '#9cff8a' : '#ff8a80'}"> (${delta > 0 ? '+' : ''}${delta} friendship)</span>` : '';
+  openDialog(`<div class="who">${esc(k ? c.name : 'Stranger')}</div><div class="meta">${esc(meta)}</div><div class="say">“${esc(line)}”${d}</div>
+    <div class="opts">${talk.options(c).map((o, i) => `<button data-opt="${o.id}">${i + 1}. ${esc(o.text)}</button>`).join('')}</div>`, (opt) => {
+    const r = talk.respond(c, opt);
+    if (r.end) { closeDialog(); R.talking = null; toast(r.text); return; }
+    renderTalk(r.text, r.delta);
+  });
+}
+addEventListener('keydown', (e) => {
+  if (!dialogOpen()) return;
+  const n = Number(e.key); if (n >= 1 && n <= 9) { const b = $('dialog').querySelectorAll('[data-opt]')[n - 1]; if (b) b.click(); }
+});
+
+// ---------------- panels: map/taxi, shop, bag, menu ----------------
+function openMap(taxi = false) {
+  const s = game.state, outdoors = !R.interior;
+  const px = R.player.pos.x, pz = R.player.pos.z;
+  const here = outdoors ? R.city.districtAt(px, pz) : null;
+  const dests = Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => {
+    const c = blockCenter(bx, bz); const dist = Math.hypot(c.x - px, c.z - pz);
+    return { d, dist, fare: Math.round(6 + dist * 0.035), mins: Math.round(4 + dist / 120 * 2) };
+  });
+  const lbl = R.city.interactables.filter((i) => i.target === 'home' && i.mine || i.target === 'store');
+  openPanel(`<h2>${esc(R.theme.name)} map</h2><p>${outdoors ? `You're in ${esc(R.theme.districts[here])}.` : 'You\'re indoors.'} ${esc(R.theme.scene)}.</p>
+    <div class="mapwrap"><canvas id="bigmap" width="520" height="520"></canvas>${Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => { const c = blockCenter(bx, bz); const [x, y] = R.city.toMap(c.x, c.z, 100); return `<div class="dlabel" style="left:${x}%;top:${y}%">${esc(R.theme.districts[d])}</div>`; }).join('')}</div>
+    <h3 style="margin-top:14px">Take a taxi</h3>${outdoors ? '' : '<p>Go outside to call a taxi.</p>'}
+    <div class="list">${dests.map((t) => `<div class="item"><div><b>${esc(R.theme.districts[t.d])}</b> <small>${esc(DISTRICT_INFO[t.d].label)} · ${Math.round(t.dist)} m · ~${t.mins} min</small></div><button data-action="taxi" data-d="${t.d}" ${!outdoors || t.d === here ? 'disabled' : ''}>${t.d === here ? 'You\'re here' : money(t.fare)}</button></div>`).join('')}</div>
+    <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => {
+    if (act !== 'taxi') return;
+    const t = dests.find((x) => x.d === ds.d);
+    if (!spend(t.fare, `Taxi to ${R.theme.districts[t.d]}`)) { toast('Not enough cash for the fare.'); return; }
+    closePanel();
+    const [bx, bz] = TAXI_STANDS[t.d]; const c = blockCenter(bx, bz);
+    const x = c.x + 72 / 2 - 2 + 1.5, z = c.z + 72 / 2 - 6 + 2;
+    cal.advance(t.mins); s.stats.taxiRides++;
+    R.peds.clear(); R.traffic.clear();
+    R.player.place(x, CURB, z, Math.PI); R.cam.snap(R.player.pos, 0);
+    toast(`Taxi dropped you in ${R.theme.districts[t.d]} — ${money(t.fare)}`);
+    saveNow('taxi');
+  });
+  // draw the big map
+  const g = $('bigmap').getContext('2d'); g.drawImage(R.city.mapCanvas, 0, 0, 520, 520);
+  const dot = (x, z, col, r = 7) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, r, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke(); };
+  for (const i of lbl) dot(i.x, i.z, i.target === 'home' ? '#ffd23f' : '#e8322b', 6);
+  for (const [bx, bz] of Object.values(TAXI_STANDS)) { const c = blockCenter(bx, bz); dot(c.x + 34, c.z + 30, '#ffffff', 4); }
+  if (outdoors) dot(px, pz, '#3ad1ff', 8);
+  g.fillStyle = '#f6efe6'; g.font = 'bold 13px Archivo, sans-serif'; g.fillText('● home  ● 24/7 store  ● taxi stand  ● you', 10, 510);
+}
+function openShop() {
+  const s = game.state;
+  openPanel(`<h2>24/7 Corner Store</h2><p>Cash: <b>${money(s.finances.cash)}</b>. Food goes in your bag — eat it any time.</p>
+    <div class="list">${STORE_ITEMS.map((i) => `<div class="item"><div><b>${esc(i.name)}</b><small>${i.hunger ? `Hunger +${i.hunger}` : ''}${i.hunger && i.energy ? ' · ' : ''}${i.energy ? `Energy +${i.energy}` : ''} · you have ${s.inventory[i.id] || 0}</small></div><button data-action="buy" data-id="${i.id}">${money(i.price)}</button></div>`).join('')}</div>
+    <div class="row"><button class="ghost" data-action="close">Done</button></div>`, (act, ds) => {
+    if (act !== 'buy') return;
+    const it = STORE_ITEMS.find((x) => x.id === ds.id);
+    if (!spend(it.price, `Store: ${it.name}`)) { toast('Not enough cash.'); return; }
+    s.inventory[it.id] = (s.inventory[it.id] || 0) + 1; toast(`Bought ${it.name}`); openShop();
+  });
+}
+function openInventory() {
+  const s = game.state;
+  openPanel(`<h2>Your bag</h2><p>Energy ${Math.round(s.needs.energy)} · Hunger ${Math.round(s.needs.hunger)} (100 = full)</p>
+    <div class="list">${STORE_ITEMS.map((i) => `<div class="item"><div><b>${esc(i.name)}</b><small>× ${s.inventory[i.id] || 0}</small></div><button data-action="eat" data-id="${i.id}" ${s.inventory[i.id] ? '' : 'disabled'}>${i.id === 'drinks' ? 'Drink' : 'Eat'}</button></div>`).join('')}</div>
+    <p class="hint">Buy food at any 24/7 Corner Store (red markers on the map).</p>
+    <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => {
+    if (act !== 'eat') return;
+    const it = STORE_ITEMS.find((x) => x.id === ds.id); if (!s.inventory[it.id]) return;
+    s.inventory[it.id]--; restore('hunger', it.hunger); restore('energy', it.energy); openInventory();
+  });
+}
+function openMenu(view = 'main') {
+  const s = game.state, p = s.player;
+  const genre = (GENRES.find((g) => g[0] === p.genre) || [])[1], pers = (PERSONALITIES.find((x) => x[0] === p.personality) || [])[1];
+  const views = {
+    main: `<h2>${esc(p.artistName)}</h2><p>Slot ${currentSlot()} · ${cal.playerAge()} years old · ${esc(pers)} · ${esc(genre)} · ${esc(R.theme.name)}</p>
+      <div class="list">
+        <div class="item"><div><b>Career</b><small>Unknown artist · 0 songs · 0 fans. Music, streams and rankings arrive in Phases 2–3.</small></div></div>
+        <div class="item"><div><b>Home</b><small>${esc(HOMES[s.home.type].name)} · rent ${money(HOMES[s.home.type].rentWeekly)}/week, charged Mondays</small></div></div>
+        <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
+      </div>
+      <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div>`,
+    people: `<h2>People you've met</h2><div class="list">${Object.values(s.contacts).sort((a, b) => b.friendship - a.friendship).map((k) => `<div class="item"><div><b>${esc(k.name)}</b><small>${esc(talk.relationshipLabel(k.friendship))} · friendship ${k.friendship} · ${esc(k.job)} · ${esc(R.theme.districts[k.district] || k.district)} · talked ${k.talks}×${k.knowsYouRap ? ' · knows you rap' : ''}</small></div></div>`).join('') || '<p>Nobody yet. Walk up to people and press E to talk.</p>'}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
+    money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth ${money(s.finances.cash)} (no assets yet) · Rent ${money(HOMES[s.home.type].rentWeekly)}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
+    settings: `<h2>Settings</h2><div class="list">
+      <div class="item"><div><b>Graphics quality</b><small>Now: ${R.quality}${s.settings.quality === 'auto' ? ' (auto)' : ''}</small></div><div class="chips">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-action="q" data-q="${q}" class="${s.settings.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
+      <div class="item"><div><b>Invert camera up/down</b></div><button data-action="inv">${s.settings.invertY ? 'On' : 'Off'}</button></div>
+      <div class="item"><div><b>Camera sensitivity</b><small>${s.settings.sensitivity.toFixed(1)}×</small></div><div class="chips"><button data-action="sens" data-d="-0.2">−</button><button data-action="sens" data-d="0.2">+</button></div></div>
+      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, M map, I bag, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
+      <div class="row"><button data-action="v" data-v="main">Back</button></div>`,
+    backup: `<h2>Save backup</h2><p>Your game already autosaves every second on this device (two copies), plus a private cloud copy when available. A backup lets you move your save to another device.</p>
+      <textarea id="bk" readonly>${esc(exportSaveText())}</textarea>
+      <div class="row"><button data-action="copy">Copy backup</button><button data-action="dl" id="dlBtn">Download file</button><button data-action="import">Import a backup</button><button data-action="v" data-v="main">Back</button></div><p class="hint" id="bkMsg">Last autosave: ${saveStatus.lastSave ? new Date(saveStatus.lastSave).toLocaleTimeString() : '—'}</p>`,
+  };
+  openPanel(views[view], async (act, ds) => {
+    if (act === 'v') return openMenu(ds.v);
+    if (act === 'q') { s.settings.quality = ds.q; applyQuality(); return openMenu('settings'); }
+    if (act === 'inv') { s.settings.invertY = !s.settings.invertY; applyQuality(); return openMenu('settings'); }
+    if (act === 'sens') { s.settings.sensitivity = Math.max(0.4, Math.min(2.4, s.settings.sensitivity + Number(ds.d))); applyQuality(); return openMenu('settings'); }
+    if (act === 'copy') { try { await navigator.clipboard.writeText(exportSaveText()); $('bkMsg').textContent = 'Copied. Paste it somewhere safe.'; } catch { $('bk').select(); $('bkMsg').textContent = 'Copy was blocked — select the text above and copy it manually.'; } return; }
+    if (act === 'dl') { downloadBackup(); return; }
+    if (act === 'import') { closePanel(); return openImport(false); }
+    if (act === 'quit') { saveNow('quit'); closePanel(); teardownWorld(); game.state = null; showTitle(); }
+  });
+}
+async function downloadBackup() {
+  const name = `rapperman-${(game.state.player.artistName || 'save').replace(/[^a-z0-9]+/gi, '-')}.json`;
+  try {
+    const d = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+    if (d) { await d.save({ filename: name, data: exportSaveText() }); $('bkMsg').textContent = 'Saved.'; return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportSaveText()], { type: 'application/json' })); a.download = name; a.click();
+    $('bkMsg').textContent = 'Download started (if your browser allows it). Copy backup also works.';
+  } catch { $('bkMsg').textContent = 'Download was declined or blocked — use Copy backup instead.'; }
+}
+document.querySelectorAll('#hudbtns [data-ui]').forEach((b) => b.addEventListener('click', () => input.pressed.add(b.dataset.ui)));
+$('prompt').addEventListener('click', () => input.pressed.add('interact'));
+
+// ---------------- events from systems ----------------
+bus.on('minutes', () => {
+  const n = game.state.needs;
+  if (n.energy < 12 && !R.lowEnergyWarned) { R.lowEnergyWarned = true; toast('You\'re exhausted. Go home and sleep.', 5000); }
+});
+bus.on('birthday', ({ age }) => toast(`Happy birthday — you're ${age}.`));
+
+// ---------------- frame loop ----------------
+const clock = new THREE.Clock();
+const skyDay = { top: new THREE.Color(0x4f9be0), bot: new THREE.Color(0xcfe6f7) }, skyNight = { top: new THREE.Color(0x060914), bot: new THREE.Color(0x1b2140) }, skyDusk = new THREE.Color(0xf29a5c);
+function updateLighting() {
+  const m = cal.totalMinutes(), dl = cal.daylight(m), h = cal.hour(m);
+  const dusk = Math.max(0, 1 - Math.abs(dl - 0.5) * 2) * (dl < 1 && dl > 0 ? 1 : 0);
+  if (R.interior) { hemi.intensity = 0.8; sun.intensity = 0; R.city.setNight(0); return; }
+  hemi.intensity = 0.4 + dl * 0.95; sun.intensity = 0.15 + dl * 2.1;
+  sun.color.setHex(dusk > 0.2 ? 0xffb27a : 0xfff1dc);
+  skyU.top.value.copy(skyNight.top).lerp(skyDay.top, dl);
+  skyU.bot.value.copy(skyNight.bot).lerp(skyDay.bot, dl).lerp(skyDusk, dusk * 0.6);
+  scene.fog.color.copy(skyU.bot.value);
+  R.city.setNight(1 - dl);
+  // sun arc follows the clock; at night it acts as moonlight
+  const ang = ((h - 6) / 12) * Math.PI;
+  const p = R.player.pos;
+  sun.position.set(p.x + Math.cos(ang) * 80, Math.max(25, Math.sin(Math.abs(ang)) * 120), p.z + 40);
+  sun.target.position.set(p.x, 0, p.z);
+}
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta());
+  updateInput(dt);
+  if (R.mode === 'creator') {
+    if (cDrag == null) cYaw += dt * 0.4;
+    if (cAvatar) { cAvatar.rotation.y = cYaw; cAvatar.userData.animate(dt, 0); }
+    const h = cAvatar ? cAvatar.userData.height : 1.8;
+    camera.position.set(0, h * 0.68, 1.6 + h * 0.55); camera.lookAt(0, h * 0.55, 0);
+    renderer.render(cScene, camera); endFrame(); return;
+  }
+  if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
+  const s = game.state, modal = panelOpen(), talking = dialogOpen();
+  if (!modal) cal.tick(dt);
+  // one-shot actions
+  if (consume('pause')) { if (modal) closePanel(); else if (talking) { closeDialog(); R.talking = null; } else openMenu(); }
+  if (!modal && !talking) {
+    if (consume('map')) openMap(false);
+    else if (consume('inventory')) openInventory();
+  } else if (modal && (consume('map') || consume('inventory'))) closePanel();
+  const frozen = modal || talking;
+  const world = R.world;
+  const wrapped = { resolve: (x, z, r) => { let q = world.resolve(x, z, r); if (!R.interior) { q = R.peds.push(q.x, q.z, r); q = R.traffic.push(q.x, q.z, r); q = world.resolve(q.x, q.z, r); } return q; }, groundY: world.groundY };
+  const moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen });
+  s.stats.metersWalked += moved;
+  s.player.rotY = R.player.rotY;
+  if (!R.interior) s.player.pos = { x: R.player.pos.x, y: R.player.pos.y, z: R.player.pos.z };
+  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 8 } : {});
+  if (!R.interior) { R.peds.update(dt, R.player.pos, R.talking); R.traffic.update(dt, R.player.pos.x, R.player.pos.z); }
+  if (R.talking && Math.hypot(R.talking.x - R.player.pos.x, R.talking.z - R.player.pos.z) > 4) { closeDialog(); R.talking = null; }
+  // interaction focus
+  R.focus = frozen ? null : findFocus();
+  setPrompt(R.focus ? R.focus.label : null);
+  if (consume('interact') && !frozen) interact(R.focus);
+  // markers pulse
+  if (!R.interior) { const t = performance.now() / 600; for (const it of R.city.interactables) if (it.marker) it.marker.scale.setScalar(1 + Math.sin(t) * 0.08); }
+  updateLighting();
+  const where = R.interior ? `${R.interior.name} · ${R.theme.name}` : `${R.theme.districts[R.city.districtAt(R.player.pos.x, R.player.pos.z)]} · ${R.theme.name}`;
+  updateHud(where);
+  $('minimap').classList.toggle('hidden', !!R.interior);
+  if (!R.interior) {
+    const dots = R.city.interactables.filter((i) => (i.target === 'home' && i.mine) || i.target === 'store').map((i) => ({ x: i.x, z: i.z, color: i.target === 'home' ? '#ffd23f' : '#e8322b', r: 9, edge: i.target === 'home', label: i.target === 'home' ? 'H' : '' }));
+    for (const p of R.peds.list) dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
+    drawMinimap(R.city, R.player.pos.x, R.player.pos.z, R.cam.yaw, dots, R.player.rotY);
+  }
+  sky.position.copy(camera.position);
+  renderer.render(scene, camera);
+  endFrame();
+}
+
+// ---------------- boot ----------------
+function boot() {
+  initInput(canvas, $('touch')); initHud(); initCreatorEvents(); initPanels();
+  if (isTouch) document.body.classList.add('touch');
+  try { window.claude && window.claude.hot && window.claude.hot.snapshot(snapshotForHot); } catch {}
+  resize(); applyQuality();
+  renderer.setAnimationLoop(frame);
+  $('loading').classList.add('hidden');
+  showTitle();
+  window.__rm = { R, game, saveNow, cal, input }; // test hook
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.ready) hot.ready(() => boot()); else boot();

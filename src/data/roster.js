@@ -1,0 +1,135 @@
+// ============================================================================
+//  OWNER-SUPPLIED ARTIST ROSTER — edit this file to update the starting leaderboards.
+//  Names are kept exactly as supplied. Each list's members always fill that list's
+//  top N slots; their ORDER inside the list is shuffled once per new save (owner's rule).
+//  Generated artists fill everything below these lists (Phase 3 population system).
+//
+//  deceased: true = dead in game: stays in rankings/GOAT lists, catalogue keeps streaming,
+//  posthumous releases/awards possible; never appears in the city, collaborates, beefs or tours.
+//  Fields per artist: name (exact), genres: [primary, ...secondary] using genre keys,
+//  gender (optional), type: 'solo' | 'group', style: [descriptors] (optional).
+//  Anything not supplied (age, listeners, streams, net worth, label, discography)
+//  is filled with sensible fictional defaults for that tier when Phase 3 builds profiles.
+// ============================================================================
+
+// Rap genre keys (approved list): mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk
+// Non-rap main genre keys (approved list): pop_music, hiphop, rnb, country, rock, electronic, gospel
+
+export const ROSTER_LISTS = [
+  { id: 'unknown', title: 'Top Unknown Rappers', tier: 'Unknown', shuffle: true, artists: [
+    { name: 'Pork the 3rd', genres: ['?meme'] },
+    { name: 'K-Swish', genres: ['trap'] },
+    { name: 'Swampy Cayden', genres: ['lyricist'] },
+    { name: 'Solo Kitten', genres: ['melodic'] },
+    { name: 'Big Tony', genres: ['lyricist'] },
+    { name: 'Big Bertha', genres: ['melodic'], gender: 'female' },
+    { name: 'Toy Baby', genres: ['mumble'], gender: 'female' },
+    { name: 'Mugshot Mike', genres: ['drill'] },
+    { name: 'Stinky P', genres: ['mumble'] },
+    { name: 'Musical Marcus', genres: ['oldschool'] },
+  ] },
+  { id: 'underground', title: 'Top Underground Rappers', tier: 'Underground', shuffle: true, artists: [
+    { name: 'Late Night Lemur', genres: ['lyricist'] },
+    { name: 'Late Night Jimbo', genres: ['oldschool'] },
+    { name: 'Loafy Jay', genres: ['melodic'] },
+    { name: 'Flacco', genres: ['trap'] },
+    { name: 'Gang $ign Garth', genres: ['drill'] },
+    { name: 'Michael “Scott” Cox', genres: ['southern'] },
+    { name: 'Big Dawg', genres: ['southern'] },
+    { name: 'Dizzy Dalmation', genres: ['mumble'] },
+    { name: 'Generous Thugger', genres: ['?meme'] },
+    { name: 'Lil Dork', genres: ['?meme'] },
+  ] },
+  { id: 'upandcoming', title: 'Top Up-and-Coming Rappers', tier: 'Up-and-Coming', shuffle: true, artists: [
+    { name: 'Anth', genres: ['lyricist'] },
+    { name: 'Kraig Reeves', genres: ['melodic'] },
+    { name: 'Juicy Albert', genres: ['trap'] },
+    { name: 'Triple Brocoli', genres: ['trap'] },
+    { name: 'Roy Butler', genres: ['oldschool'] },
+  ] },
+  { id: 'wellknown', title: 'Top Well-Known Rappers', tier: 'Well-Known', shuffle: true, artists: [
+    { name: 'P. Diddle', genres: ['oldschool'] },
+    { name: 'Ice Slice', genres: ['twerk'], gender: 'female' },
+    { name: 'Ghost Alone', genres: ['melodic'] },
+    { name: 'Finna', genres: ['mumble', 'melodic'] },
+    { name: 'Neat', genres: ['mumble'] },
+    { name: 'Lonnie Oliver', genres: ['melodic'] },
+    { name: 'Micro SMG Vertical', genres: ['melodic', 'mumble'] },
+    { name: 'NFL Old Guy', genres: ['mumble'] },
+    { name: 'Party G', genres: ['twerk'], gender: 'female' },
+    { name: 'Sexual Blue', genres: ['twerk', 'trap'], gender: 'female' },
+    { name: 'Boat Driver', genres: ['trap'] },
+    { name: 'Sharko & On Tech', genres: ['trap'], type: 'group' },
+    { name: 'The Adult', genres: ['trap'] },
+    { name: 'Hippie Orange', genres: ['emo'] },
+    { name: 'Big Dumpy', genres: ['mumble'] },
+  ] },
+  // "All-Timers" mapped to the Great tier (the tier just below GOAT).
+  { id: 'great', title: 'All-Timers', tier: 'Great', shuffle: true, artists: [
+    { name: 'The Past', genres: ['mumble'] },
+    { name: 'Tractor Scoot', genres: ['trap'] },
+    { name: 'Juicy Earth', deceased: true, genres: ['emo'] },
+    { name: 'Clayboy Party', genres: ['mumble'] },
+    { name: 'K. Cole', genres: ['lyricist'] },
+    { name: 'Old Convict', genres: ['mumble'] },
+    { name: 'Lid Cutty', genres: ['melodic'] },
+    { name: 'GG Jahfrey', deceased: true, genres: ['emo'] },
+    { name: 'Goofy Rabbit', genres: ['melodic'] },
+    { name: 'Big Adult', genres: ['trap'] },
+  ] },
+  { id: 'goat', title: 'GOAT List', tier: 'GOAT', shuffle: true, artists: [
+    { name: 'Jontay Best', genres: ['oldschool'] },
+    { name: 'Killa Dwayne', genres: ['lyricist'] },
+    { name: 'Gem & M’s', genres: ['lyricist'] },
+    { name: 'Snoop Hogg', genres: ['oldschool'] },
+    { name: 'Multi-Pack', deceased: true, genres: ['oldschool'] },
+    { name: 'Jake', genres: ['melodic'] },
+    { name: 'Cubicle Glacier', genres: ['oldschool'] },
+    { name: 'Big Langston', deceased: true, genres: ['oldschool'] },
+    { name: 'Hey G', genres: ['oldschool'] },
+    { name: 'Duckworthy Lamarcus', genres: ['lyricist'] },
+    { name: 'Eighty Dolla', genres: ['oldschool'] },
+    { name: 'Mickie Spinaj', genres: ['twerk', 'pop', 'trap'], gender: 'female' },
+  ] },
+];
+
+// Current-popularity list across ALL genres (separate from career tiers / GOAT status).
+// Rappers here are the same artists as in the lists above (matched by exact name).
+export const HOTTEST_NOW = { id: 'hottest', title: 'Hottest Artists in the World (right now)', shuffle: true, artists: [
+  { name: 'T. Swizz', genres: ['pop_music'], gender: 'female' },
+  { name: 'Jake', genres: ['melodic'] },
+  { name: 'Goofy Rabbit', genres: ['melodic'] },
+  { name: 'The End', genres: ['pop_music'] },
+  { name: 'Ghost Alone', genres: ['melodic'] },
+  { name: 'Jabrina Ruggenter', genres: ['pop_music'], gender: 'female' },
+  { name: 'GTS', genres: ['pop_music'], type: 'group', style: ['K-Pop'] },
+  { name: 'Smella Lately', genres: ['country'], gender: 'female' },
+  { name: 'Neat', genres: ['mumble'] },
+  { name: 'Clayboy Party', genres: ['mumble'] },
+  { name: 'Dave Corvette', genres: ['pop_music'] },
+  { name: 'Duckworthy Lamarcus', genres: ['lyricist'] },
+] };
+
+// Fixed starting numbers (owner's choice). Everything not listed here, for every artist
+// including the GOATs, is randomized within that artist's tier when Phase 3 builds profiles.
+// T. Swizz starts with 500 million fans: the target for everyone to chase.
+export const SCALE_HINTS = {
+  'T. Swizz': { fans: 500_000_000 },
+};
+
+// The generated artist population uses this FIXED seed, so every save on every device
+// has exactly the same artists (names, hometowns, genres, starting careers).
+// Only the order inside the owner's lists above is shuffled per save.
+export const WORLD_POPULATION_SEED = 'rapperman-world-v1';
+
+// Per-save shuffle of each list's order (membership never changes). Deterministic from the save's seed.
+export function shuffledRoster(seed, rngFactory) {
+  const out = {};
+  for (const list of [...ROSTER_LISTS, HOTTEST_NOW]) {
+    const r = rngFactory(seed + ':' + list.id);
+    const arr = list.artists.slice();
+    if (list.shuffle) for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    out[list.id] = arr.map((a, i) => ({ ...a, rank: i + 1 }));
+  }
+  return out;
+}

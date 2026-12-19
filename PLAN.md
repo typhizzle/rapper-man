@@ -1,0 +1,45 @@
+# Rapper Man: technical plan and phase status
+
+## What the environment allows
+- **Runs in a web browser** (PC and phones) using three.js (WebGL) in plain JavaScript modules. There's no build step, and it can be hosted as a Claude artifact.
+- **No AI music generation is available.** There's no music model or service here, so the game will **import MP3/WAV files** (Phase 2). It can also make simple **procedural beats** with the browser's WebAudio. Those are real synthesized loops, not AI songs, and they'll be labeled that way. Full AI songs or vocals would need an outside paid service such as an AI music API. That's possible later if you choose one.
+- **Voice:** there's no voice synthesis, and the hosted page can't use the microphone, so in-game vocal recording isn't possible there. Imported songs carry the vocals.
+- **Saves** stay on the device (localStorage plus an IndexedDB mirror). When the game is hosted as an artifact and the player is signed in, there's also a private cloud copy. Backups can be exported and imported to move between devices.
+
+## Architecture (one module per system)
+| Folder | Systems |
+|---|---|
+| `src/core` | game state (single save-able object), event bus, seeded RNG |
+| `src/systems` | save/load (4 slots), calendar & aging, money/rent, needs |
+| `src/data` | cities, districts, homes, options, **your artist roster** (`roster.js`) |
+| `src/character` | block-style avatar builder (Football Man kit style, extended) |
+| `src/world` | city generator, interiors, procedural textures, merged-geometry builder |
+| `src/player` | input (keyboard/mouse, controller, touch), movement, camera |
+| `src/npc` | citizens, pedestrians, traffic, dialogue/memory |
+| `src/ui` | HUD/minimap, creator, panels |
+
+## The 12.56-million-artist plan (Phase 3)
+- **Identity is never stored, it's computed.** Artist #N's name, hometown, genre and so on come from `WORLD_POPULATION_SEED` plus N. Every save on every device has the same artists, and nobody's identity ever changes.
+- **Three levels of simulation, all running in a background Web Worker:**
+  1. **Top ~300,000:** compact numbers in typed arrays (popularity, momentum, streams, followers, tier, genre). Updated every game week, with seeded events: releases, viral hits, flops, label moves, retirements and comebacks.
+  2. **Everyone else (~12.26M):** a career curve computed from (id, week) plus a small set of stored changes. They age, rise and fall every week without needing a stored row. Any who break past the visible threshold get promoted into level 1.
+  3. **Relevant artists** (on charts, met, searched or collaborating) get full profiles generated on demand and saved.
+- **Ranks across the whole population:** a score histogram (thousands of bins) gives anyone's exact global rank, the player's included (for example #2,481,903), without sorting 12.56 million rows. The top 300k are sorted exactly.
+- **Saving:** only the changed state (level-1 arrays plus stored changes) goes to IndexedDB. It's a few MB, too big for localStorage, so the small save keeps a pointer and checksum.
+- **Your roster** is placed at the top of its tiers and lists. Membership is fixed, the order inside each list is shuffled per save, and every unspecified number is randomized for the tier. The fixed exception is T. Swizz at 500M fans.
+
+## Death, health and shootouts (owner's rules; built in Phase 6)
+- **Dead artists:** Multi-Pack, Big Langston, GG Jahfrey and Juicy Earth are `deceased: true` in `roster.js`. Their legacy stays in the rankings and GOAT lists and their catalogues keep streaming. They're never active in the world.
+- **Permanent death:** if the player dies, that save slot is marked deceased with a career summary and can't be continued.
+- **Very hard to kill the player:** a health bar shown in combat, high damage resistance, regeneration out of combat, and a downed stage before death. NPC enemies go down much faster.
+- **Guns:** detailed models (slide, barrel, sights, grip, magazine, muzzle flash) with aim, recoil, reload, hit-reaction and fall animations. Investigations stay abstract and game-focused.
+- Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
+
+## Phase status
+**Phase 1 (playable foundation): built and tested.** Details are in the chat report.
+Next up: Phase 2 (studio, imports, lyrics editor with 16 bars and a 75-word minimum, releases, streams).
+
+## Open questions for the owner
+1. **"Meme" rap** (Pork the 3rd, Generous Thugger, Lil Dork) isn't one of the 10 approved rap genres. Should it become an 11th main genre, or a style tag on top of an approved genre? It's marked `?meme` in `roster.js` until you decide.
+2. **GTS (K-Pop)** is stored as Pop with a "K-Pop" style tag, since K-Pop isn't an approved main genre.
+3. **"All-Timers"** is mapped to the **Great** tier, the one just below GOAT.
