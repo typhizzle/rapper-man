@@ -12,12 +12,13 @@
 //  is filled with sensible fictional defaults for that tier when Phase 3 builds profiles.
 // ============================================================================
 
-// Rap genre keys (approved list): mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk
-// Non-rap main genre keys (approved list): pop_music, hiphop, rnb, country, rock, electronic, gospel
+// Rap genre keys: mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk, meme
+// Other genre keys: pop_music, hiphop, rnb, country, rock, electronic, gospel, kpop
+// Owner-supplied genres are used exactly as given; add new keys to OTHER_GENRES in options.js.
 
 export const ROSTER_LISTS = [
   { id: 'unknown', title: 'Top Unknown Rappers', tier: 'Unknown', shuffle: true, artists: [
-    { name: 'Pork the 3rd', genres: ['?meme'] },
+    { name: 'Pork the 3rd', genres: ['meme'] },
     { name: 'K-Swish', genres: ['trap'] },
     { name: 'Swampy Cayden', genres: ['lyricist'] },
     { name: 'Solo Kitten', genres: ['melodic'] },
@@ -37,8 +38,8 @@ export const ROSTER_LISTS = [
     { name: 'Michael “Scott” Cox', genres: ['southern'] },
     { name: 'Big Dawg', genres: ['southern'] },
     { name: 'Dizzy Dalmation', genres: ['mumble'] },
-    { name: 'Generous Thugger', genres: ['?meme'] },
-    { name: 'Lil Dork', genres: ['?meme'] },
+    { name: 'Generous Thugger', genres: ['meme'] },
+    { name: 'Lil Dork', genres: ['meme'] },
   ] },
   { id: 'upandcoming', title: 'Top Up-and-Coming Rappers', tier: 'Up-and-Coming', shuffle: true, artists: [
     { name: 'Anth', genres: ['lyricist'] },
@@ -102,7 +103,7 @@ export const HOTTEST_NOW = { id: 'hottest', title: 'Hottest Artists in the World
   { name: 'The End', genres: ['pop_music'] },
   { name: 'Ghost Alone', genres: ['melodic'] },
   { name: 'Jabrina Ruggenter', genres: ['pop_music'], gender: 'female' },
-  { name: 'GTS', genres: ['pop_music'], type: 'group', style: ['K-Pop'] },
+  { name: 'GTS', genres: ['kpop'], type: 'group' },
   { name: 'Smella Lately', genres: ['country'], gender: 'female' },
   { name: 'Neat', genres: ['mumble'] },
   { name: 'Clayboy Party', genres: ['mumble'] },

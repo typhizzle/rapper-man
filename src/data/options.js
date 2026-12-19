@@ -1,7 +1,11 @@
 // Option lists for character creation. Keys are stored in the save; labels are display only.
 export const GENRES = [
   ['mumble', 'Mumble Rap'], ['oldschool', 'Old-School Rap'], ['lyricist', 'Lyricist Rap'], ['trap', 'Trap Rap'], ['drill', 'Drill Rap'],
-  ['emo', 'Emo Rap'], ['melodic', 'Melodic Rap'], ['southern', 'Southern Rap'], ['pop', 'Pop Rap'], ['twerk', 'Twerk Rap'],
+  ['emo', 'Emo Rap'], ['melodic', 'Melodic Rap'], ['southern', 'Southern Rap'], ['pop', 'Pop Rap'], ['twerk', 'Twerk Rap'], ['meme', 'Meme Rap'],
+];
+// Other music genres. Owner-supplied lists may use any genre; it's kept as given.
+export const OTHER_GENRES = [
+  ['pop_music', 'Pop'], ['hiphop', 'Hip-Hop/Rap'], ['rnb', 'R&B'], ['country', 'Country'], ['rock', 'Rock'], ['electronic', 'Electronic/Dance'], ['gospel', 'Gospel'], ['kpop', 'K-Pop'],
 ];
 export const PERSONALITIES = [
   ['charismatic', 'Charismatic', 'People warm up to you faster.'],

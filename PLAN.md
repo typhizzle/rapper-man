@@ -40,6 +40,4 @@
 Next up: Phase 2 (studio, imports, lyrics editor with 16 bars and a 75-word minimum, releases, streams).
 
 ## Open questions for the owner
-1. **"Meme" rap** (Pork the 3rd, Generous Thugger, Lil Dork) isn't one of the 10 approved rap genres. Should it become an 11th main genre, or a style tag on top of an approved genre? It's marked `?meme` in `roster.js` until you decide.
-2. **GTS (K-Pop)** is stored as Pop with a "K-Pop" style tag, since K-Pop isn't an approved main genre.
-3. **"All-Timers"** is mapped to the **Great** tier, the one just below GOAT.
+1. **"All-Timers"**: is it the Famous tier, the Great tier (current setting), or a separate list like Hottest?
