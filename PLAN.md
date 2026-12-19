@@ -33,6 +33,8 @@
 - **Permanent death:** if the player dies, that save slot is marked deceased with a career summary and can't be continued.
 - **Very hard to kill the player:** a health bar shown in combat, high damage resistance, regeneration out of combat, and a downed stage before death. NPC enemies go down much faster.
 - **Guns:** detailed models (slide, barrel, sights, grip, magazine, muzzle flash) with aim, recoil, reload, hit-reaction and fall animations. Investigations stay abstract and game-focused.
+- **Mobile aiming works like Fortnite mobile:** you aim, and it fires automatically while an enemy is under the crosshair. Auto-fire can be turned off in settings.
+- **Shootouts only happen where they make sense** (mostly the hood and some industrial or nightlife spots, late at night, rivals). They're rare unless the player starts them.
 - Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
 
 ## Phase status

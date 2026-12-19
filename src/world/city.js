@@ -19,6 +19,9 @@ const SPECIAL = {
   '1,3,1,2': { kind: 'store', id: 'store1' },
   '3,6,0,1': { kind: 'store', id: 'store2' },
   '6,1,1,0': { kind: 'store', id: 'store3' },
+  '0,5,2,1': { kind: 'work', job: 'restaurant' },   // hood
+  '6,0,1,2': { kind: 'work', job: 'retail' },       // suburbs
+  '4,6,0,0': { kind: 'work', job: 'delivery' },     // industrial (2x2 lots)
 };
 export const TAXI_STANDS = { hood: [1, 5], downtown: [3, 3], suburbs: [5, 1], industrial: [5, 6], entertainment: [6, 3], luxury: [1, 1] };
 const GENERIC = {
@@ -41,6 +44,7 @@ export function createCity(theme, opts = {}) {
   const footprints = [];   // for minimap
   const treePos = [], lampPos = [];
   const parks = [];
+  const doors = [];        // every ordinary building's front door: delivery addresses
   let bizIdx = 0;
   const tint = (hex, v = 0.12) => { const c = new THREE.Color(hex); c.offsetHSL(rng.float(-0.02, 0.02), rng.float(-v, v) * 0.5, rng.float(-v, v)); return c; };
   const solid = (x0, z0, x1, z1, h) => { colliders.push({ x0, z0, x1, z1, h }); };
@@ -158,6 +162,16 @@ export function createCity(theme, opts = {}) {
         interactables.push({ kind: 'door', target: 'store', storeId: sp.id, x: r.door.x + fx * 1.2, z: r.door.z + fz * 1.2, ry: r.ry, label: 'Enter 24/7 Corner Store' });
         continue;
       }
+      if (sp && sp.kind === 'work') {
+        const big = sp.job !== 'restaurant';
+        const P = place(big ? 24 : 14, big ? 18 : 11, big ? 0 : 1.5);
+        const col = { restaurant: 0xe9c46a, retail: 0x9fb8c8, delivery: 0x8a8478 }[sp.job];
+        const r = building(sp.job === 'delivery' ? 'ware' : 'res', P.x, P.z, P.w, P.d, big ? 8 : 5, tint(col, 0.04), fx, fz, { doorColor: 0x1d3557 });
+        const name = theme.work[sp.job];
+        addSign(name, r.door.x + fx * 0.25, big ? 5.4 : 3.8, r.door.z + fz * 0.25, r.ry, Math.min(10, 2.5 + name.length * 0.38), 1.4, false, { restaurant: '#c8102e', retail: '#1d4ed8', delivery: '#f2a20c' }[sp.job], '#ffffff');
+        interactables.push({ kind: 'door', target: 'work', job: sp.job, x: r.door.x + fx * 1.2, z: r.door.z + fz * 1.2, ry: r.ry, label: `${name} — job` });
+        continue;
+      }
       const isBiz = rng.chance(d === 'suburbs' ? 0.2 : d === 'hood' ? 0.3 : 0.55);
       let r;
       switch (d) {
@@ -188,6 +202,7 @@ export function createCity(theme, opts = {}) {
           if (Math.abs(bx2 - cx) < inner - 4 && Math.abs(bz2 - cz) < inner - 4) { B.plain.box(bx2 - 3.5, CURB, bz2 - 3.5, bx2 + 3.5, CURB + 0.12, bz2 + 3.5, 0xe8e2d6, { tiled: false }); B.plain.flat(bx2 - 3, bz2 - 3, bx2 + 3, bz2 + 3, CURB + 0.13, 0x3fb2d9); }
           break; }
       }
+      if (r) doors.push({ x: r.door.x + fx * 1.3, z: r.door.z + fz * 1.3, d });
       if (r && isBiz) {
         const name = businessName(d);
         const neon = d === 'entertainment' || d === 'downtown';
@@ -315,5 +330,5 @@ export function createCity(theme, opts = {}) {
     lampMat.emissiveIntensity = n * 1.6;
   }
 
-  return { half: HALF, group, colliders, interactables, signs, resolve, groundY, blocked, mapCanvas, toMap, setNight, districtAt, parks };
+  return { half: HALF, group, colliders, interactables, doors, signs, resolve, groundY, blocked, mapCanvas, toMap, setNight, districtAt, parks };
 }

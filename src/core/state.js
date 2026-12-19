@@ -42,6 +42,7 @@ export function newGameState(profile) {
     contacts: {},                       // citizenId -> { name, district, talks, friendship, firstMetDay, lastTalkDay, notes[] }
     stats: { metersWalked: 0, taxiRides: 0 },
     inventory: { snacks: 0, meals: 0, drinks: 0 },
+    job: null,                          // { id, hiredDay, shifts, goodShifts, rating, level, lastShiftDay, earned, task? }
     settings: { quality: 'auto', invertY: false, sensitivity: 1 },
   };
 }

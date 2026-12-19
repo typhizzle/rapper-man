@@ -19,6 +19,8 @@ import { FollowCamera } from './player/camera.js';
 import { Pedestrians } from './npc/pedestrians.js';
 import { Traffic } from './npc/traffic.js';
 import * as talk from './npc/dialogue.js';
+import * as jobs from './systems/jobs.js';
+import { runRestaurant, runRetail, miniOpen } from './ui/minigames.js';
 import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
 import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, initPanels, esc } from './ui/panels.js';
@@ -184,6 +186,7 @@ function startGame(s) {
   const loc = s.player.location || 'interior:home';
   if (loc.startsWith('interior:')) enterInterior(loc.slice(9), true);
   else { useCity(); const p = s.player.pos || homeDoor(); R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, s.player.rotY || 0); R.cam.snap(R.player.pos, R.player.rotY + Math.PI); }
+  showDropMarker();
   R.mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing');
   resize(); startAutosave();
 }
@@ -229,6 +232,8 @@ function findFocus() {
     for (const p of R.interior.points) { const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = p; } }
     return best ? { type: 'point', p: best, label: best.label } : null;
   }
+  const task = game.state.job && game.state.job.task;
+  if (task && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
   let best = null, bd = 2;
   for (const it of R.city.interactables) {
     if (it.target === 'home' && !it.mine) continue;
@@ -242,11 +247,13 @@ function findFocus() {
 function interact(f) {
   if (!f) return;
   if (f.type === 'ped') return startTalk(f.ped);
+  if (f.type === 'drop') return deliverDrop();
   if (f.type === 'city') {
     const it = f.it;
     if (it.kind === 'door' && it.target === 'home') return enterInterior('home');
     if (it.kind === 'door' && it.target === 'store') return enterInterior('store:' + it.storeId);
     if (it.kind === 'taxi') return openMap(true);
+    if (it.kind === 'door' && it.target === 'work') return openJob(it.job);
   }
   if (f.type === 'point') {
     const k = f.p.kind;
@@ -265,6 +272,84 @@ function sleep() {
   restore('energy', 100); R.lowEnergyWarned = false;
   saveNow('sleep');
   toast(`You slept ${Math.round(slept / 60)} hours. ${cal.formatDate()}, 8:00 AM.`, 4000);
+}
+
+// ---------------- day jobs ----------------
+function openJob(id) {
+  const s = game.state, J = jobs.JOBS[id], place = R.theme.work[id], j = s.job;
+  const mine = j && j.id === id;
+  const pay = id === 'delivery' ? `${money(J.perDrop + (mine ? j.level * jobs.RAISE : 0))} per drop + tips` : `${money(J.wage + (mine ? j.level * jobs.RAISE : 0))}/hour · ${J.hours}-hour shifts`;
+  const why = mine ? jobs.canStart() : '';
+  const body = mine
+    ? `<div class="list"><div class="item"><div><b>You work here</b><small>${j.shifts} shifts · ${money(j.earned)} earned · rating ${j.rating}/100 · next raise after ${jobs.RAISE_EVERY - (j.goodShifts % jobs.RAISE_EVERY)} more good shifts</small></div></div></div>
+       ${j.task ? '<p>You\'re on a delivery shift right now.</p>' : why ? `<p class="hint">${esc(why)}</p>` : ''}
+       <div class="row">${j.task ? '<button class="gold" data-action="endDelivery">End delivery shift</button>' : `<button class="gold" data-action="start" ${why ? 'disabled' : ''}>Start shift</button>`}<button class="ghost" data-action="quit">Quit job</button><button class="ghost" data-action="close">Leave</button></div>`
+    : j ? `<p>You already work as a ${esc(jobs.JOBS[j.id].title.toLowerCase())} at ${esc(R.theme.work[j.id])}. Quit that job first to work here.</p><div class="row"><button class="ghost" data-action="close">Leave</button></div>`
+    : `<div class="row"><button class="gold" data-action="apply">Apply — start today</button><button class="ghost" data-action="close">Leave</button></div>`;
+  openPanel(`<h2>${esc(place)}</h2><p><b>${esc(J.title)}</b> · ${esc(pay)}</p><p>${esc(J.blurb)}</p>${body}`, (act) => {
+    if (act === 'apply') { const r = jobs.apply(id); toast(r.msg, 4500); saveNow('job'); return openJob(id); }
+    if (act === 'quit') { if (s.job && s.job.task) endDelivery(true); toast(jobs.quit()); saveNow('job'); return openJob(id); }
+    if (act === 'endDelivery') { closePanel(); return endDelivery(true); }
+    if (act === 'start') {
+      if (jobs.canStart()) return;
+      closePanel();
+      const done = (res) => { const r = jobs.finishShift({ ...res, hoursPassed: J.hours }); toast(r.msg, 6000); saveNow('shift'); };
+      if (id === 'restaurant') runRestaurant(place, done);
+      else if (id === 'retail') runRetail(place, done);
+      else startDelivery();
+    }
+  });
+}
+// Delivery shifts are played in the city: carry a package to a door before the timer runs out.
+let dropMarker = null;
+function startDelivery() {
+  const s = game.state;
+  s.job.task = { endMinute: cal.totalMinutes() + jobs.JOBS.delivery.hours * 60, drops: 0, onTime: 0, tips: 0 };
+  nextDrop(); toast('Delivery shift started. Follow the orange marker.', 4500); saveNow('shift');
+}
+function nextDrop() {
+  const t = game.state.job.task, px = R.player.pos.x, pz = R.player.pos.z;
+  const cands = R.city.doors.filter((d) => { const dist = Math.hypot(d.x - px, d.z - pz); return dist > 70 && dist < 240; });
+  const d = cands[Math.floor(Math.random() * cands.length)] || R.city.doors[0];
+  const dist = Math.hypot(d.x - px, d.z - pz);
+  Object.assign(t, { x: d.x, z: d.z, district: d.d, limit: Math.round(dist / 3.4 + 25), left: Math.round(dist / 3.4 + 25) });
+  showDropMarker();
+}
+function showDropMarker() {
+  const t = game.state.job && game.state.job.task;
+  if (dropMarker) { dropMarker.removeFromParent(); dropMarker = null; }
+  if (!t || !R.city) return;
+  dropMarker = new THREE.Group();
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2a20c, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = 20; dropMarker.add(beam);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2a20c }));
+  ring.position.y = 0.2; dropMarker.add(ring);
+  dropMarker.position.set(t.x, 0, t.z); R.city.group.add(dropMarker);
+}
+function deliverDrop() {
+  const s = game.state, t = s.job.task;
+  t.drops++; const onTime = t.left > 0; if (onTime) t.onTime++;
+  const tip = onTime ? Math.max(1, Math.round((t.left / t.limit) * 6)) : 0; t.tips += tip;
+  toast(onTime ? `Delivered! +${money(jobs.wageOf())}${tip ? ` and ${money(tip)} tip` : ''}` : `Delivered late. +${money(jobs.wageOf())}, no tip.`);
+  if (cal.totalMinutes() >= t.endMinute) return endDelivery(false);
+  nextDrop(); saveNow('drop');
+}
+function endDelivery(early) {
+  const s = game.state, t = s.job && s.job.task; if (!t) return;
+  s.job.task = null; if (dropMarker) { dropMarker.removeFromParent(); dropMarker = null; }
+  const perf = t.drops ? (t.onTime / t.drops) * Math.min(1, t.drops / 6) : 0;
+  const r = jobs.finishShift({ performance: perf, tips: t.tips, drops: t.drops, hoursPassed: 0 });
+  toast(`${early ? 'You ended the shift early. ' : 'Shift over. '}${t.drops} drops. ${r.msg}`, 6500); saveNow('shift');
+}
+function updateDelivery(dt, paused) {
+  const el = $('task'), t = game.state.job && game.state.job.task;
+  if (!t) { el.classList.add('hidden'); return; }
+  if (!paused) t.left -= dt;
+  if (cal.totalMinutes() >= t.endMinute + 30) endDelivery(false); // shift long over (e.g. slept)
+  const d = Math.round(Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z));
+  const mins = Math.max(0, Math.round(t.endMinute - cal.totalMinutes()));
+  el.classList.remove('hidden');
+  el.innerHTML = `Deliver to ${esc(R.theme.districts[t.district] || '')} · ${d} m · <span class="${t.left < 0 ? 'late' : ''}">${t.left > 0 ? Math.ceil(t.left) + 's' : 'LATE'}</span><br><small>${t.drops} drops · shift ends in ${Math.floor(mins / 60)}h ${mins % 60}m</small>`;
 }
 
 // ---------------- dialogue ----------------
@@ -320,9 +405,11 @@ function openMap(taxi = false) {
   const g = $('bigmap').getContext('2d'); g.drawImage(R.city.mapCanvas, 0, 0, 520, 520);
   const dot = (x, z, col, r = 7) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, r, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke(); };
   for (const i of lbl) dot(i.x, i.z, i.target === 'home' ? '#ffd23f' : '#e8322b', 6);
+  for (const i of R.city.interactables) if (i.target === 'work') dot(i.x, i.z, '#3a7bd5', 7);
+  if (s.job && s.job.task) dot(s.job.task.x, s.job.task.z, '#f2a20c', 7);
   for (const [bx, bz] of Object.values(TAXI_STANDS)) { const c = blockCenter(bx, bz); dot(c.x + 34, c.z + 30, '#ffffff', 4); }
   if (outdoors) dot(px, pz, '#3ad1ff', 8);
-  g.fillStyle = '#f6efe6'; g.font = 'bold 13px Archivo, sans-serif'; g.fillText('● home  ● 24/7 store  ● taxi stand  ● you', 10, 510);
+  g.fillStyle = '#f6efe6'; g.font = 'bold 13px Archivo, sans-serif'; g.fillText('yellow home · red 24/7 store · blue jobs · white taxi · cyan you', 10, 510);
 }
 function openShop() {
   const s = game.state;
@@ -353,6 +440,7 @@ function openMenu(view = 'main') {
     main: `<h2>${esc(p.artistName)}</h2><p>Slot ${currentSlot()} · ${cal.playerAge()} years old · ${esc(pers)} · ${esc(genre)} · ${esc(R.theme.name)}</p>
       <div class="list">
         <div class="item"><div><b>Career</b><small>Unknown artist · 0 songs · 0 fans. Music, streams and rankings arrive in Phases 2–3.</small></div></div>
+        <div class="item"><div><b>Day job</b><small>${s.job ? `${esc(jobs.JOBS[s.job.id].title)} at ${esc(R.theme.work[s.job.id])} · ${s.job.shifts} shifts · ${money(s.job.earned)} earned` : 'None. Workplaces are blue J markers on the map.'}</small></div></div>
         <div class="item"><div><b>Home</b><small>${esc(HOMES[s.home.type].name)} · rent ${money(HOMES[s.home.type].rentWeekly)}/week, charged Mondays</small></div></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
       </div>
@@ -429,10 +517,11 @@ function frame() {
     renderer.render(cScene, camera); endFrame(); return;
   }
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
-  const s = game.state, modal = panelOpen(), talking = dialogOpen();
+  const s = game.state, modal = panelOpen() || miniOpen(), talking = dialogOpen();
   if (!modal) cal.tick(dt);
   // one-shot actions
-  if (consume('pause')) { if (modal) closePanel(); else if (talking) { closeDialog(); R.talking = null; } else openMenu(); }
+  if (miniOpen()) { input.pressed.clear(); }
+  if (consume('pause')) { if (panelOpen()) closePanel(); else if (talking) { closeDialog(); R.talking = null; } else openMenu(); }
   if (!modal && !talking) {
     if (consume('map')) openMap(false);
     else if (consume('inventory')) openInventory();
@@ -453,12 +542,15 @@ function frame() {
   if (consume('interact') && !frozen) interact(R.focus);
   // markers pulse
   if (!R.interior) { const t = performance.now() / 600; for (const it of R.city.interactables) if (it.marker) it.marker.scale.setScalar(1 + Math.sin(t) * 0.08); }
+  updateDelivery(dt, modal);
   updateLighting();
   const where = R.interior ? `${R.interior.name} · ${R.theme.name}` : `${R.theme.districts[R.city.districtAt(R.player.pos.x, R.player.pos.z)]} · ${R.theme.name}`;
   updateHud(where);
   $('minimap').classList.toggle('hidden', !!R.interior);
   if (!R.interior) {
     const dots = R.city.interactables.filter((i) => (i.target === 'home' && i.mine) || i.target === 'store').map((i) => ({ x: i.x, z: i.z, color: i.target === 'home' ? '#ffd23f' : '#e8322b', r: 9, edge: i.target === 'home', label: i.target === 'home' ? 'H' : '' }));
+    for (const i of R.city.interactables) if (i.target === 'work') dots.push({ x: i.x, z: i.z, color: '#3a7bd5', r: 8, label: 'J', edge: !!(s.job && s.job.id === i.job) });
+    if (s.job && s.job.task) dots.push({ x: s.job.task.x, z: s.job.task.z, color: '#f2a20c', r: 10, label: 'D', edge: true });
     for (const p of R.peds.list) dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
     drawMinimap(R.city, R.player.pos.x, R.player.pos.z, R.cam.yaw, dots, R.player.rotY);
   }
@@ -476,7 +568,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, saveNow, cal, input }; // test hook
+  window.__rm = { R, game, saveNow, cal, input, jobs }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();
