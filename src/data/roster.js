@@ -17,8 +17,13 @@
 // Owner-supplied genres are used exactly as given; add new keys to OTHER_GENRES in options.js.
 
 // Career tiers, lowest to highest, with the starting rapper population of each (owner's numbers;
-// the total doesn't have to be exactly 150,000). Artists move up AND down: an Up-and-Comer who
-// stalls can fall back to Underground, and so on.
+// the total doesn't have to be exactly 150,000).
+// Movement rules (owner's):
+//  - Breakout artists who take too long to reach Well-Known fall back to Up-and-Coming.
+//  - Up-and-Comers who never break out fall back to Underground.
+//  - Underground is a floor: once you reach it you can never drop back to Unknown,
+//    because you keep a minimum fanbase.
+export const TIER_FLOOR = 'underground';
 // All-Timers is its own tier (owner's rule), between Great and GOAT.
 // GOAT starts with exactly the owner's 12. Nobody is handed GOAT: an artist (or the player) only
 // joins by reaching GOAT-level career thresholds (fans, sales, hits, awards, longevity) in Phase 3.
@@ -26,7 +31,7 @@ export const TIERS = [
   { id: 'unknown',     name: 'Unknown',       start: 100_000 },
   { id: 'underground', name: 'Underground',   start: 35_000 },
   { id: 'upandcoming', name: 'Up-and-Coming', start: 5_000 },
-  { id: 'breakout',    name: 'Breakout',      start: 2_500 },
+  { id: 'breakout',    name: 'Breakout',      start: 1_500 },
   { id: 'wellknown',   name: 'Well-Known',    start: 1_000 },
   { id: 'famous',      name: 'Famous',        start: 350 },
   { id: 'great',       name: 'Great',         start: 100 },

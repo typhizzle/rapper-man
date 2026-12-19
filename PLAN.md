@@ -43,7 +43,7 @@
 - Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
 
 ## Career tiers (owner's numbers)
-Unknown 100,000 · Underground 35,000 · Up-and-Coming 5,000 · Breakout 2,500 · Well-Known 1,000 · Famous 350 · Great 100 · All-Timers 50 · GOAT 12 (owner's list only; others join only by hitting GOAT-level thresholds). Total 144,012 rappers. Tiers move both ways: stalled Up-and-Comers fall back to Underground.
+Unknown 100,000 · Underground 35,000 · Up-and-Coming 5,000 · Breakout 1,500 · Well-Known 1,000 · Famous 350 · Great 100 · All-Timers 50 · GOAT 12 (owner's list only; others join only by hitting GOAT-level thresholds). Total 143,012 rappers. Stalled Breakout artists fall back to Up-and-Coming, and stalled Up-and-Comers fall back to Underground. Underground is a floor: nobody who reaches it drops back to Unknown, since they keep a minimum fanbase.
 
 ## Time and simming (owner's choice)
 - **Clock:** a full game day is 15 real minutes (1 real second = 1.6 game minutes). The clock follows real elapsed time, even on slow devices. Sleep whenever you want.
