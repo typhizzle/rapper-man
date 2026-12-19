@@ -1,7 +1,7 @@
 // Option lists for character creation. Keys are stored in the save; labels are display only.
 export const GENRES = [
   ['mumble', 'Mumble Rap'], ['oldschool', 'Old-School Rap'], ['lyricist', 'Lyricist Rap'], ['trap', 'Trap Rap'], ['drill', 'Drill Rap'],
-  ['emo', 'Emo Rap'], ['melodic', 'Melodic Rap'], ['southern', 'Southern Rap'], ['pop', 'Pop Rap'], ['twerk', 'Twerk Rap'], ['meme', 'Meme Rap'],
+  ['emo', 'Emo Rap'], ['melodic', 'Melodic Rap'], ['southern', 'Southern Rap'], ['pop', 'Pop Rap'], ['twerk', 'Twerk Rap'], ['meme', 'Meme Rap'], ['slab', 'Slab Rap'],
 ];
 // Other music genres. Owner-supplied lists may use any genre; it's kept as given.
 export const OTHER_GENRES = [

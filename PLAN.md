@@ -42,6 +42,9 @@
 - **Prison:** a real place you serve time in, not a "game over" screen. Time passes faster inside. You can write lyrics in your cell, work prison jobs, use the yard and make or lose contacts. The rap world keeps moving while you're away: fans drift off, though some genres gain street cred. You're released when the sentence ends, and the conviction stays on your record.
 - Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
 
+## Rap genres (owner's list)
+Mumble, Old-School, Lyricist, Trap, Drill, Emo, Melodic, Southern, Pop, Twerk, Meme and Slab Rap (12). Slab Rap is its own genre (Houston: chopped and screwed, slowed down, slab and car culture), and Southern Rap stays as well.
+
 ## Career tiers (owner's numbers)
 Unknown 100,000 · Underground 35,000 · Up-and-Coming 5,000 · Breakout 1,500 · Well-Known 1,000 · Famous 350 · Great 100 · All-Timers 50 · GOAT 12 (owner's list only; others join only by hitting GOAT-level thresholds). Total 143,012 rappers. Stalled Breakout artists fall back to Up-and-Coming, and stalled Up-and-Comers fall back to Underground. Underground is a floor: nobody who reaches it drops back to Unknown, since they keep a minimum fanbase.
 

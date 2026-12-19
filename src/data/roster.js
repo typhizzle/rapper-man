@@ -12,7 +12,7 @@
 //  is filled with sensible fictional defaults for that tier when Phase 3 builds profiles.
 // ============================================================================
 
-// Rap genre keys: mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk, meme
+// Rap genre keys: mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk, meme, slab
 // Other genre keys: pop_music, hiphop, rnb, country, rock, electronic, gospel, kpop
 // Owner-supplied genres are used exactly as given; add new keys to OTHER_GENRES in options.js.
 
