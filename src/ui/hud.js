@@ -10,7 +10,7 @@ let mm = null, mctx = null;
 
 export function initHud() {
   mm = $('minimap'); mctx = mm.getContext('2d');
-  bus.on('toast', (t) => toast(t));
+  bus.on('toast', (t) => { if (!game.simming) toast(t); });
 }
 export function toast(text, ms = 3200) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;

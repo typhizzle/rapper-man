@@ -31,7 +31,7 @@ function makeResolver(w, d, solids) {
   };
 }
 
-export function buildHomeInterior(homeType) {
+export function buildHomeInterior(homeType, ownsGear = false) {
   const home = HOMES[homeType];
   const big = home.rooms === 'house';
   const W = big ? 14 : 10, D = big ? 10 : 8, H = 2.8;
@@ -57,16 +57,18 @@ export function buildHomeInterior(homeType) {
   const tv = boxMesh(g, 1.3, 0.75, 0.06, 0x0a0a0a, -0.5, 0.6, -1.6); tv.material = new THREE.MeshLambertMaterial({ color: 0x0a0a0a, emissive: 0x1a2a4a });
   // rug
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), new THREE.MeshLambertMaterial({ color: 0x8a2b2b })); rug.rotation.x = -Math.PI / 2; rug.position.set(-0.5, 0.01, -0.5); g.add(rug);
-  // recording gear (only the home that comes with it)
-  if (home.studioGear) {
-    boxMesh(g, 1.6, 0.75, 0.7, 0x2b2b2b, -W / 2 + 1, 0, D / 2 - 1.2, solids);
+  // writing desk (always); recording gear on it once you own some
+  const gear = home.studioGear || ownsGear;
+  boxMesh(g, 1.6, 0.75, 0.7, 0x2b2b2b, -W / 2 + 1, 0, D / 2 - 1.2, solids);
+  boxMesh(g, 0.3, 0.02, 0.22, 0xf4efe4, -W / 2 + 0.7, 0.75, D / 2 - 1.2);              // notebook
+  if (gear) {
     boxMesh(g, 0.5, 0.03, 0.35, 0x9a9a9a, -W / 2 + 1, 0.75, D / 2 - 1.2);            // laptop
     boxMesh(g, 0.25, 0.08, 0.15, 0xc8102e, -W / 2 + 1.5, 0.75, D / 2 - 1.1);          // audio interface
     boxMesh(g, 0.04, 1.5, 0.04, 0x111111, -W / 2 + 2.4, 0, D / 2 - 1.6);              // mic stand
     const mic = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.1, 3, 8), new THREE.MeshLambertMaterial({ color: 0x777777 })); mic.position.set(-W / 2 + 2.4, 1.6, D / 2 - 1.6); g.add(mic);
     for (const s of [-1, 1]) boxMesh(g, 0.2, 0.3, 0.2, 0x151515, -W / 2 + 1 + s * 0.65, 0.75, D / 2 - 1.35);
-    points.push({ kind: 'homestudio', x: -W / 2 + 1.2, z: D / 2 - 2.2, label: 'Home recording setup' });
   }
+  points.push({ kind: 'homestudio', x: -W / 2 + 1.2, z: D / 2 - 2.2, label: gear ? 'Home recording setup' : 'Desk: write songs' });
   if (big) { // extra furniture for houses: dining table, shelf
     boxMesh(g, 1.6, 0.75, 1, 0x7a5a3a, 3, 0, 2, solids);
     boxMesh(g, 0.4, 1.8, 1.6, 0x5a4030, -W / 2 + 0.25, 0, 0.5, solids);

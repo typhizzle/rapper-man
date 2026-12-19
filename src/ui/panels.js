@@ -3,11 +3,12 @@ const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let handler = null, onClose = null;
-export function openPanel(html, onAction, closeCb) {
+export function openPanel(html, onAction, closeCb, opts = {}) {
   $('panelCard').innerHTML = html;
+  $('panelCard').classList.toggle('wide', !!opts.wide);
   handler = onAction; onClose = closeCb || null;
   $('panel').classList.remove('hidden');
-  const first = $('panelCard').querySelector('button'); if (first) first.focus({ preventScroll: true });
+  if (!opts.wide) { const first = $('panelCard').querySelector('button'); if (first) first.focus({ preventScroll: true }); }
 }
 export function closePanel() { if ($('panel').classList.contains('hidden')) return; $('panel').classList.add('hidden'); $('panelCard').innerHTML = ''; handler = null; const c = onClose; onClose = null; c && c(); }
 export function panelOpen() { return !$('panel').classList.contains('hidden'); }

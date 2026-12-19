@@ -60,9 +60,23 @@ Unknown 100,000 · Underground 35,000 · Up-and-Coming 5,000 · Breakout 1,500 �
 - **Grades:** Terrible, Poor, Average, Good, Great, Perfect. They affect crowd hype, pay, new fans, reputation and future bookings.
 - **Simming a concert** is allowed: the result is based on your skill and popularity plus some randomness, and comes out a bit below a good live performance.
 
+## Genre popularity (owner's 2026 starting ranks)
+Very High: Trap, Melodic, Mumble, Pop. High: Twerk, Drill, Southern. Moderate: Old-School, Lyricist, Christian. Low: Emo, Meme, Slab.
+Scores move every week (momentum, rare surges and declines, slow pull back to the middle). Player releases push their genre. Regional popularity is tracked per city.
+Phase 3 adds NPC-driven trends, artists copying the player's sound, and new subgenres that are only recognized once a real movement of artists forms. The original 13 always stay.
+
+## Music (Phase 2)
+- **No rhyme scoring.** The owner asked for it to be all-or-nothing, so the editor tracks only bars and words (16-bar verses, 75-word minimum).
+- **Song quality** comes from a hidden reception roll per song (taste/luck), the beat, the studio mix and how complete the song is. Word count alone does nothing past the minimum.
+- **AI writer:** Claude writes full lyrics from a main topic (flex, love, heartbreak, emo, bedroom, diss, street, faith and more) or a custom idea. Players can always write their own instead.
+- **Audio:** a procedural beat for each genre and mood, plus a demo vocal where an AI voice reads the lyrics over the beat (spoken, not rapped). For real vocals, import MP3/WAV made elsewhere (stored on that device only).
+- **Diss tracks:** aim at anyone. 2+ tiers above you: they ignore it. 1 tier above: extra buzz and they always respond (fire back, call you out, or brush it off). NPCs also start beef with the player, and their diss tracks can be heard and answered.
+
 ## Phase status
-**Phase 1 (playable foundation): built and tested.** Details are in the chat report.
-Next up: Phase 2 (studio, imports, lyrics editor with 16 bars and a 75-word minimum, releases, streams).
+**Phase 1 (playable foundation): built and tested.**
+**Phase 2 (music career): built and tested.** Studios (home, block, pro), producers and beats, lyrics editor, AI writer, demo vocal, imports, singles/EPs/mixtapes/albums, daily streams, fans, followers, royalties, certifications, playlists, sim week/month with focus, diss tracks and beef, genre popularity.
+Not in yet: the agenda and sim-to-next-event (they need booked events, from Phases 3-5), charts and world rank (Phase 3).
+Next up: Phase 3 (artist population, charts, rankings, labels, features).
 
 ## Open questions for the owner
 - (answered) All-Timers is its own tier, between Great and GOAT.

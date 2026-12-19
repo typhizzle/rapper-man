@@ -4,12 +4,12 @@ export const input = {
   look: { x: 0, y: 0 },     // accumulated camera delta this frame (radians-ish)
   zoom: 0,
   sprint: false, jump: false,
-  pressed: new Set(),       // one-shot actions this frame: 'interact','map','pause','inventory','jump'
+  pressed: new Set(),       // one-shot actions this frame: 'interact','map','pause','inventory','jump','music'
   device: 'keyboard',
   enabled: true,
 };
 const keys = new Set();
-const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyI: 'inventory', Tab: 'inventory', Space: 'jump' };
+const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyI: 'inventory', Tab: 'inventory', KeyN: 'music', Space: 'jump' };
 
 export function initInput(canvas, touchRoot) {
   addEventListener('keydown', (e) => {
@@ -76,7 +76,7 @@ function pollPad() {
     const btn = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
     const edge = (i, act) => { const b = btn(i); if (b && !padPrev[i]) input.pressed.add(act); padPrev[i] = b; };
     if (lx || ly || rx || ry || p.buttons.some((b) => b.pressed)) input.device = 'gamepad';
-    edge(0, 'interact'); edge(1, 'jump'); edge(3, 'inventory'); edge(8, 'map'); edge(9, 'pause');
+    edge(0, 'interact'); edge(1, 'jump'); edge(3, 'inventory'); edge(2, 'music'); edge(8, 'map'); edge(9, 'pause');
     return { lx, ly, rx, ry, sprint: btn(10) || btn(7) || btn(5) };
   }
   return null;

@@ -23,6 +23,8 @@ const SPECIAL = {
   '6,0,1,2': { kind: 'work', job: 'retail' },       // suburbs
   '4,6,0,0': { kind: 'work', job: 'delivery' },     // industrial (2x2 lots)
 };
+// Recording studios sit on top of ordinary seeded buildings (so adding them doesn't move the rest of the city).
+const STUDIO_LOTS = { '2,5,0,1': 'block', '6,3,0,0': 'pro', '6,4,1,0': 'pro' };
 export const TAXI_STANDS = { hood: [1, 5], downtown: [3, 3], suburbs: [5, 1], industrial: [5, 6], entertainment: [6, 3], luxury: [1, 1] };
 const GENERIC = {
   hood: ['Wing Spot', 'Fresh Cutz', 'Check Cashing', 'Laundromat', 'Soul Food Kitchen', 'Phone Repair', 'Beauty Supply', 'Fish Market', 'Block Studio', 'Tire Shop'],
@@ -201,6 +203,14 @@ export function createCity(theme, opts = {}) {
           const bx2 = P.x - fx * (P.w / 2 + 4), bz2 = P.z - fz * (P.d / 2 + 4);
           if (Math.abs(bx2 - cx) < inner - 4 && Math.abs(bz2 - cz) < inner - 4) { B.plain.box(bx2 - 3.5, CURB, bz2 - 3.5, bx2 + 3.5, CURB + 0.12, bz2 + 3.5, 0xe8e2d6, { tiled: false }); B.plain.flat(bx2 - 3, bz2 - 3, bx2 + 3, bz2 + 3, CURB + 0.13, 0x3fb2d9); }
           break; }
+      }
+      const studio = r && STUDIO_LOTS[`${bx},${bz},${li},${lj}`];
+      if (studio && !interactables.some((q) => q.target === 'studio' && q.studio === studio)) {
+        if (isBiz) businessName(d);                       // keep the random sequence identical
+        const name = theme.studios[studio];
+        addSign(name, r.door.x + fx * 0.25, 3.8, r.door.z + fz * 0.25, r.ry, Math.min(9, 2.5 + name.length * 0.4), 1.3, true, '#120e18', studio === 'pro' ? '#ffd23f' : '#ff6ad5');
+        interactables.push({ kind: 'door', target: 'studio', studio, x: r.door.x + fx * 1.2, z: r.door.z + fz * 1.2, ry: r.ry, label: `${name} — studio` });
+        continue;
       }
       if (r) doors.push({ x: r.door.x + fx * 1.3, z: r.door.z + fz * 1.3, d });
       if (r && isBiz) {
