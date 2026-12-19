@@ -42,6 +42,9 @@
 - **Prison:** a real place you serve time in, not a "game over" screen. Time passes faster inside. You can write lyrics in your cell, work prison jobs, use the yard and make or lose contacts. The rap world keeps moving while you're away: fans drift off, though some genres gain street cred. You're released when the sentence ends, and the conviction stays on your record.
 - Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
 
+## Career tiers (owner's numbers)
+Unknown 100,000 · Underground 35,000 · Up-and-Coming 5,000 · Breakout 2,500 · Well-Known 1,000 · Famous 350 · Great 100 · All-Timers 50 · GOAT 12 (owner's list only; others join only by hitting GOAT-level thresholds). Total 144,012 rappers. Tiers move both ways: stalled Up-and-Comers fall back to Underground.
+
 ## Time and simming (owner's choice)
 - **Clock:** a full game day is 15 real minutes (1 real second = 1.6 game minutes). The clock follows real elapsed time, even on slow devices. Sleep whenever you want.
 - **Sim (Phase 2):** sim to the next event, a week or a month, with a focus. Random things can happen while simming. Doing things live is more likely to succeed.
