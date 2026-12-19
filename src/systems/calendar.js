@@ -1,10 +1,10 @@
-// Persistent calendar. 1 real second = 1 game minute while playing (a day ~24 real minutes).
+// Persistent calendar. 1 real second = 1.6 game minutes while playing (a full day = 15 real minutes).
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 
 export const START_DATE = Date.UTC(2027, 0, 4); // Monday 4 Jan 2027 = day 0
 const DAY = 1440;
-export const MINUTES_PER_REAL_SECOND = 1;
+export const MINUTES_PER_REAL_SECOND = 1.6;
 
 export function totalMinutes() { return game.state.calendar.minutes; }
 export function dayIndex(m = totalMinutes()) { return Math.floor(m / DAY); }

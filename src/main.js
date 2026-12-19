@@ -507,7 +507,9 @@ function updateLighting() {
   sun.target.position.set(p.x, 0, p.z);
 }
 function frame() {
-  const dt = Math.min(0.05, clock.getDelta());
+  const rawDt = clock.getDelta();
+  const dt = Math.min(0.05, rawDt);                 // physics/animation step
+  const clockDt = Math.min(1, rawDt);               // game clock follows real time even on slow devices
   updateInput(dt);
   if (R.mode === 'creator') {
     if (cDrag == null) cYaw += dt * 0.4;
@@ -518,7 +520,7 @@ function frame() {
   }
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
   const s = game.state, modal = panelOpen() || miniOpen(), talking = dialogOpen();
-  if (!modal) cal.tick(dt);
+  if (!modal) cal.tick(clockDt);
   // one-shot actions
   if (miniOpen()) { input.pressed.clear(); }
   if (consume('pause')) { if (panelOpen()) closePanel(); else if (talking) { closeDialog(); R.talking = null; } else openMenu(); }

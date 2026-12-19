@@ -30,6 +30,8 @@
 
 ## Death, health and shootouts (owner's rules; built in Phase 6)
 - **Dead artists:** Multi-Pack, Big Langston, GG Jahfrey and Juicy Earth are `deceased: true` in `roster.js`. Their legacy stays in the rankings and GOAT lists and their catalogues keep streaming. They're never active in the world.
+- **Who can die of what:** characters based on real artists (`REAL_BASED` in `roster.js`) only die of natural causes or old age in the background simulation. Everyone else can die of anything (overdose, shooting, crash, helicopter crash) at a deliberately low rate: 1 in 10,000 per year, so roughly one death every 10 years among the top 1,000 artists. Natural deaths rise with age.
+- **Real-based characters in the world:** they're loosely based on the real artist's sound, style and personality, never real photos or real private details. The crime system treats them like anyone else, with extra police heat for a famous victim. There are no special missions targeting them.
 - **Permanent death:** if the player dies, that save slot is marked deceased with a career summary and can't be continued.
 - **Very hard to kill the player:** a health bar shown in combat, high damage resistance, regeneration out of combat, and a downed stage before death. NPC enemies go down much faster.
 - **Guns:** detailed models (slide, barrel, sights, grip, magazine, muzzle flash) with aim, recoil, reload, hit-reaction and fall animations. Investigations stay abstract and game-focused.
@@ -39,6 +41,18 @@
 - **Arrest and court:** a snitch or police sighting raises heat. Police then come looking, and you can be arrested. Sentences depend on the crime and your record, and money for a lawyer can shorten them.
 - **Prison:** a real place you serve time in, not a "game over" screen. Time passes faster inside. You can write lyrics in your cell, work prison jobs, use the yard and make or lose contacts. The rap world keeps moving while you're away: fans drift off, though some genres gain street cred. You're released when the sentence ends, and the conviction stays on your record.
 - Save fields `player.health`, `player.alive` and `player.causeOfDeath` already exist, so saves made now stay compatible.
+
+## Time and simming (owner's choice)
+- **Clock:** a full game day is 15 real minutes (1 real second = 1.6 game minutes). The clock follows real elapsed time, even on slow devices. Sleep whenever you want.
+- **Sim (Phase 2):** sim to the next event, a week or a month, with a focus. Random things can happen while simming. Doing things live is more likely to succeed.
+- **Agenda:** shows, studio bookings, label deadlines, release dates, parties and court dates, with reminders.
+
+## Concert rhythm game (owner's design; Phase 5)
+- Fortnite Festival / Guitar Hero style: notes scroll down lanes in time with your song, and the lyric for each line shows as you perform it.
+- **Controller:** A, B, X, Y. **Keyboard:** D, F, J, K. **Touch:** four pads.
+- **Easy mode** (its own setting): any button counts, and only the timing matters.
+- **Grades:** Terrible, Poor, Average, Good, Great, Perfect. They affect crowd hype, pay, new fans, reputation and future bookings.
+- **Simming a concert** is allowed: the result is based on your skill and popularity plus some randomness, and comes out a bit below a good live performance.
 
 ## Phase status
 **Phase 1 (playable foundation): built and tested.** Details are in the chat report.

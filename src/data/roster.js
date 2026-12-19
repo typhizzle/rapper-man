@@ -111,6 +111,32 @@ export const HOTTEST_NOW = { id: 'hottest', title: 'Hottest Artists in the World
   { name: 'Duckworthy Lamarcus', genres: ['lyricist'] },
 ] };
 
+// Characters loosely based on real artists (parody names). Owner's rules:
+//  - Their personality, sound, style and career arc are loosely inspired by the real artist
+//    (no real photos, real private details or real-life events).
+//  - In the background simulation they only ever die of natural causes / old age.
+//  - In the open world they are ordinary characters: the crime system applies to them like
+//    anyone else, with the extra heat a famous victim brings. No special missions target them.
+// Everyone else (owner's originals and generated artists) can die of anything, rarely.
+export const REAL_BASED = new Set([
+  // Well-Known
+  'P. Diddle', 'Ice Slice', 'Ghost Alone', 'Finna', 'Neat', 'Lonnie Oliver', 'Micro SMG Vertical',
+  'NFL Old Guy', 'Party G', 'Sexual Blue', 'Boat Driver', 'Sharko & On Tech', 'The Adult', 'Hippie Orange', 'Big Dumpy',
+  // All-Timers
+  'The Past', 'Tractor Scoot', 'Juicy Earth', 'Clayboy Party', 'K. Cole', 'Old Convict', 'Lid Cutty', 'GG Jahfrey', 'Goofy Rabbit', 'Big Adult',
+  // GOAT
+  'Jontay Best', 'Killa Dwayne', 'Gem & M’s', 'Snoop Hogg', 'Multi-Pack', 'Jake', 'Cubicle Glacier', 'Big Langston',
+  'Hey G', 'Duckworthy Lamarcus', 'Eighty Dolla', 'Mickie Spinaj',
+  // Hottest (non-rap)
+  'T. Swizz', 'The End', 'Jabrina Ruggenter', 'GTS', 'Smella Lately', 'Dave Corvette',
+]);
+
+// Background death rates (kept deliberately low so deaths stay rare news, not constant).
+//  - Natural causes: rises with age; almost zero under 50 (applies to everyone).
+//  - Any other cause (overdose, shooting, crash, helicopter crash...): only for non-real-based
+//    artists, 1 in 10,000 per year. Across the top 1,000 artists that's roughly one every 10 years.
+export const DEATH_RATES = { otherCausesPerYear: 0.0001 };
+
 // Fixed starting numbers (owner's choice). Everything not listed here, for every artist
 // including the GOATs, is randomized within that artist's tier when Phase 3 builds profiles.
 // T. Swizz starts with 500 million fans: the target for everyone to chase.
