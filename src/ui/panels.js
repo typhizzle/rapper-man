@@ -5,7 +5,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 let handler = null, onClose = null;
 export function openPanel(html, onAction, closeCb, opts = {}) {
   $('panelCard').innerHTML = html;
-  $('panelCard').classList.toggle('wide', !!opts.wide);
+  $('panelCard').classList.toggle('wide', !!opts.wide); $('panelCard').classList.toggle('plain', !!opts.plain);
   handler = onAction; onClose = closeCb || null;
   $('panel').classList.remove('hidden');
   if (!opts.wide) { const first = $('panelCard').querySelector('button'); if (first) first.focus({ preventScroll: true }); }

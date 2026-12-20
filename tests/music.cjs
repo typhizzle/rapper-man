@@ -51,7 +51,7 @@ function wav(path) { const sr = 8000, n = sr * 2, b = Buffer.alloc(44 + n * 2); 
   await page.click('[data-action="demo"]'); await sleep(300);
   console.log('demo vocal lines sent:', await ev(() => (window.__spoken || []).length));
   // Diss target on this song, record it
-  await page.selectOption('#sDiss', 'Pork the 3rd'); await page.click('[data-action="record"]'); await sleep(200);
+  await page.selectOption('#sDiss', { label: await ev(() => [...document.querySelectorAll('#sDiss option')].find((o) => /Pork the 3rd/.test(o.textContent)).textContent) }); await page.click('[data-action="record"]'); await sleep(200);
   // Release both as singles (first the hand-written one)
   for (const n of [0, 1]) {
     await page.click('[data-action="tab"][data-v="release"]'); await sleep(150);

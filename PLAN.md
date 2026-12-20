@@ -75,8 +75,11 @@ Phase 3 adds NPC-driven trends, artists copying the player's sound, and new subg
 ## Phase status
 **Phase 1 (playable foundation): built and tested.**
 **Phase 2 (music career): built and tested.** Studios (home, block, pro), producers and beats, lyrics editor, AI writer, demo vocal, imports, singles/EPs/mixtapes/albums, daily streams, fans, followers, royalties, certifications, playlists, sim week/month with focus, diss tracks and beef, genre popularity.
-Not in yet: the agenda and sim-to-next-event (they need booked events, from Phases 3-5), charts and world rank (Phase 3).
-Next up: Phase 3 (artist population, charts, rankings, labels, features).
+**Phase 3 (music industry): built and tested.** 12.56M artists (seeded, same names every save), weekly background careers, worldwide/rapper/genre ranks for everyone incl. the player, top-300,000 board, search, charts (Global, Hot 100, 7 genre charts), labels and contracts, features, agents, Rapper Level 1-100, dynamic genre popularity and emerging subgenres.
+**Phase 4 (social life): built and tested.** Contacts, friendships, dating, engagement, weddings, kids, breakups/divorce; Clout social app; nightclubs, VIP, bars, strip club, house and celebrity parties; restaurants; buying/renting homes with mortgages and furniture; businesses with managers and weekly P&L; hotels and flights between cities; NPC couples and families.
+**Phase 5 (entertainment): built and tested.** Shows from open mics to stadiums, tours, the rhythm game (A/B/X/Y, D/F/J/K, touch; easy mode and difficulty settings), rehearsal, sim shows, music videos, rap battles, yearly awards, certifications for NPCs too, the agenda and sim-to-next-event.
+Balance: fans mostly re-listen; new fans come from outreach, playlists and viral spikes, so growth no longer compounds. Good songs (~70 quality, 2 a month) follow the owner's progression guide.
+Next up: Phase 6 (driving, crime, police, prison, guns and health, drugs).
 
 ## Open questions for the owner
 - (answered) All-Timers is its own tier, between Great and GOAT.

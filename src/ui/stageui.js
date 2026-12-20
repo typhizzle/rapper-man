@@ -78,7 +78,7 @@ export function openShows(view = 'book', arg) {
   body = `<div class="list">${hist.map((b) => `<div class="item"><div><b>${esc(shows.venue(b.venue).name)}</b> · ${esc(CITIES[b.cityId].name)} · ${day(b.day)}<small>${b.status === 'missed' ? 'MISSED' : `${b.result.grade || ''} ${b.result.live ? '(live)' : '(simmed)'} · ${fmt(b.result.sold)} people · ${money(b.result.net + b.result.merch)} · +${fmt(b.result.newFans)} fans`}</small></div></div>`).join('') || '<p class="muted">No shows yet.</p>'}</div>`;
   return render(tabs + body, () => {});
   function render(html, on) {
-    openPanel(`<h2>🎤 Shows</h2>${html}<div class="row"><button class="ghost" data-action="close">Close</button></div>`, (a, ds) => { if (a === 'v') return openShows(ds.v); on(a, ds); }, null, { wide: true });
+    openPanel(`<h2>🎤 Shows</h2>${html}<div class="row"><button class="ghost" data-action="close">Close</button></div>`, (a, ds) => { if (a === 'v') return openShows(ds.v); on(a, ds); }, null, { wide: true, plain: true });
   }
 }
 function showResult(b, r) {
@@ -126,7 +126,7 @@ export function openVideos() {
     <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (a) => {
     if (a !== 'shoot') return;
     const o = opts(), r = vids.shoot(document.getElementById('vSong').value, o); toast(r.msg, 5000); if (r.ok) { save(); openVideos(); }
-  }, null, { wide: true });
+  }, null, { wide: true, plain: true });
   const opts = () => ({ director: document.getElementById('vDir').value, location: document.getElementById('vLoc').value, style: document.getElementById('vSty').value, extras: Number(document.getElementById('vExt').value), production: Number(document.getElementById('vPro').value) });
   const upd = () => { const q = document.getElementById('vQuote'); if (!q) return; const Q = vids.quote(opts()), err = vids.canShoot(document.getElementById('vSong').value, opts()); q.textContent = `Total ${money(Q.cost)}${err ? ` — ${err}` : ''}`; };
   document.querySelectorAll('#panelCard select').forEach((e) => e.addEventListener('change', upd)); upd();
@@ -141,7 +141,7 @@ export function openBattles() {
     if (a === 'artist') { closePanel(); return openArtist(Number(ds.id)); }
     if (a === 'simfight') { const r = bat.battle(Number(ds.id), ds.k, [[], [], []], { live: false }); return battleResult(r); }
     if (a === 'fight') return battleRound(Number(ds.id), ds.k, 0, []);
-  }, null, { wide: true });
+  }, null, { wide: true, plain: true });
 }
 const levelOf = (id) => ind.levelOf(id), tierOf = (id) => P.tierName(ind.tierIdxOf(id));
 let roundTimer = null;
@@ -168,5 +168,5 @@ export function openAwards() {
   const a = awards.ensureAwards(), hist = a.history.slice().reverse();
   openPanel(`<h2>🏆 Awards</h2><p class="muted">The ceremony is in the second week of February and covers the year before, from chart performance (streams on the Global Top 100) plus critics. Your awards: ${a.mine.length ? a.mine.map((m) => `${esc(m.cat)} ${m.year}`).join(', ') : 'none yet'}.</p>
     ${hist.map((h) => `<h3>${h.year} Awards</h3><div class="list">${h.cats.map((c) => `<div class="item col"><div><b>${esc(c.name)}</b>: ${c.winner.player ? '<b>YOU</b> — ' : ''}${c.winner.id != null && c.winner.id >= 0 && !c.winner.player ? `<a class="alink" data-action="artist" data-id="${c.winner.id}">${esc(c.winner.name)}</a>` : esc(c.winner.name)}</div><small>Nominees: ${c.nominees.map((n) => (n.player ? `<b>${esc(n.name)}</b>` : esc(n.name))).join(' · ')}</small></div>`).join('')}</div>`).join('') || '<p>No ceremony yet. The first one is in February.</p>'}
-    <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => { if (act === 'artist') { closePanel(); openArtist(Number(ds.id)); } }, null, { wide: true });
+    <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => { if (act === 'artist') { closePanel(); openArtist(Number(ds.id)); } }, null, { wide: true, plain: true });
 }
