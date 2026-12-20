@@ -9,7 +9,7 @@ export const input = {
   enabled: true,
 };
 const keys = new Set();
-const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyI: 'inventory', Tab: 'inventory', KeyN: 'music', Space: 'jump' };
+const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyI: 'inventory', Tab: 'inventory', KeyN: 'music', KeyK: 'industry', Space: 'jump' };
 
 export function initInput(canvas, touchRoot) {
   addEventListener('keydown', (e) => {

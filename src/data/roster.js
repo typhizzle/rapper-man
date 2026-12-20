@@ -12,7 +12,8 @@
 //  is filled with sensible fictional defaults for that tier when Phase 3 builds profiles.
 // ============================================================================
 
-// Rap genre keys: mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk, meme, slab, christian
+// Rap genre keys: mumble, oldschool, lyricist, trap, drill, emo, melodic, southern, pop, twerk, meme, slab, christian, psychedelic
+// Genres are listed main first, then second, then third (owner's order).
 // Other genre keys: pop_music, hiphop, rnb, country, rock, electronic, gospel, kpop
 // Owner-supplied genres are used exactly as given; add new keys to OTHER_GENRES in options.js.
 
@@ -73,44 +74,45 @@ export const ROSTER_LISTS = [
   ] },
   { id: 'wellknown', title: 'Top Well-Known Rappers', tier: 'Well-Known', shuffle: true, artists: [
     { name: 'P. Diddle', genres: ['oldschool'] },
-    { name: 'Ice Slice', genres: ['twerk'], gender: 'female' },
-    { name: 'Ghost Alone', genres: ['melodic'] },
+    { name: 'Ice Slice', genres: ['twerk', 'drill'], gender: 'female' },
+    { name: 'Ghost Alone', genres: ['melodic', 'rnb', 'trap'] },
     { name: 'Finna', genres: ['mumble', 'melodic'] },
     { name: 'Neat', genres: ['mumble'] },
-    { name: 'Lonnie Oliver', genres: ['melodic'] },
+    { name: 'Lonnie Oliver', genres: ['melodic', 'psychedelic'] },
     { name: 'Micro SMG Vertical', genres: ['melodic', 'mumble'] },
     { name: 'NFL Old Guy', genres: ['mumble'] },
     { name: 'Party G', genres: ['twerk'], gender: 'female' },
     { name: 'Sexual Blue', genres: ['twerk', 'trap'], gender: 'female' },
-    { name: 'Boat Driver', genres: ['trap'] },
+    { name: 'Boat Driver', genres: ['trap', 'psychedelic'] },
     { name: 'Sharko & On Tech', genres: ['trap'], type: 'group' },
     { name: 'The Adult', genres: ['trap'] },
-    { name: 'Hippie Orange', genres: ['emo'] },
+    { name: 'Hippie Orange', genres: ['emo', 'melodic'] },
     { name: 'Big Dumpy', genres: ['mumble'] },
   ] },
   { id: 'alltimers', title: 'All-Timers', tier: 'All-Timers', shuffle: true, artists: [
-    { name: 'The Past', genres: ['mumble'] },
-    { name: 'Tractor Scoot', genres: ['trap'] },
-    { name: 'Juicy Earth', deceased: true, genres: ['emo'] },
-    { name: 'Clayboy Party', genres: ['mumble'] },
+    { name: 'The Past', genres: ['mumble', 'trap'] },
+    { name: 'Tractor Scoot', genres: ['psychedelic', 'trap'] },
+    { name: 'Juicy Earth', deceased: true, genres: ['emo', 'melodic', 'trap'] },
+    { name: 'Clayboy Party', genres: ['mumble', 'psychedelic'] },
     { name: 'K. Cole', genres: ['lyricist'] },
     { name: 'Old Convict', genres: ['mumble'] },
-    { name: 'Lid Cutty', genres: ['melodic'] },
+    { name: 'Lid Cutty', genres: ['psychedelic', 'melodic'] },
     { name: 'GG Jahfrey', deceased: true, genres: ['emo'] },
     { name: 'Goofy Rabbit', genres: ['melodic'] },
-    { name: 'Big Adult', genres: ['trap'] },
+    { name: 'Big Adult', genres: ['trap', 'mumble'] },
+    { name: 'King Chiefer', genres: ['trap', 'drill', 'pop'] },
   ] },
   { id: 'goat', title: 'GOAT List', tier: 'GOAT', shuffle: true, artists: [
-    { name: 'Jontay Best', genres: ['oldschool'] },
-    { name: 'Killa Dwayne', genres: ['lyricist'] },
-    { name: 'Gem & M’s', genres: ['lyricist'] },
+    { name: 'Jontay Best', genres: ['oldschool', 'christian'] },
+    { name: 'Killa Dwayne', genres: ['lyricist', 'trap'] },
+    { name: 'Gem & M’s', genres: ['lyricist', 'oldschool'] },
     { name: 'Snoop Hogg', genres: ['oldschool'] },
     { name: 'Multi-Pack', deceased: true, genres: ['oldschool'] },
-    { name: 'Jake', genres: ['melodic'] },
+    { name: 'Jake', genres: ['melodic', 'trap', 'rnb'] },
     { name: 'Cubicle Glacier', genres: ['oldschool'] },
     { name: 'Big Langston', deceased: true, genres: ['oldschool'] },
     { name: 'Hey G', genres: ['oldschool'] },
-    { name: 'Duckworthy Lamarcus', genres: ['lyricist'] },
+    { name: 'Duckworthy Lamarcus', genres: ['lyricist', 'oldschool'] },
     { name: 'Eighty Dolla', genres: ['oldschool'] },
     { name: 'Mickie Spinaj', genres: ['twerk', 'pop', 'trap'], gender: 'female' },
   ] },
@@ -120,17 +122,17 @@ export const ROSTER_LISTS = [
 // Rappers here are the same artists as in the lists above (matched by exact name).
 export const HOTTEST_NOW = { id: 'hottest', title: 'Hottest Artists in the World (right now)', shuffle: true, artists: [
   { name: 'T. Swizz', genres: ['pop_music'], gender: 'female' },
-  { name: 'Jake', genres: ['melodic'] },
+  { name: 'Jake', genres: ['melodic', 'trap', 'rnb'] },
   { name: 'Goofy Rabbit', genres: ['melodic'] },
   { name: 'The End', genres: ['pop_music'] },
-  { name: 'Ghost Alone', genres: ['melodic'] },
+  { name: 'Ghost Alone', genres: ['melodic', 'rnb', 'trap'] },
   { name: 'Jabrina Ruggenter', genres: ['pop_music'], gender: 'female' },
   { name: 'GTS', genres: ['kpop'], type: 'group' },
   { name: 'Smella Lately', genres: ['country'], gender: 'female' },
   { name: 'Neat', genres: ['mumble'] },
-  { name: 'Clayboy Party', genres: ['mumble'] },
-  { name: 'Dave Corvette', genres: ['pop_music'] },
-  { name: 'Duckworthy Lamarcus', genres: ['lyricist'] },
+  { name: 'Clayboy Party', genres: ['mumble', 'psychedelic'] },
+  { name: 'Dave Corvette', genres: ['pop_music', 'psychedelic'] },
+  { name: 'Duckworthy Lamarcus', genres: ['lyricist', 'oldschool'] },
 ] };
 
 // Characters loosely based on real artists (parody names). Owner's rules:
@@ -145,7 +147,7 @@ export const REAL_BASED = new Set([
   'P. Diddle', 'Ice Slice', 'Ghost Alone', 'Finna', 'Neat', 'Lonnie Oliver', 'Micro SMG Vertical',
   'NFL Old Guy', 'Party G', 'Sexual Blue', 'Boat Driver', 'Sharko & On Tech', 'The Adult', 'Hippie Orange', 'Big Dumpy',
   // All-Timers
-  'The Past', 'Tractor Scoot', 'Juicy Earth', 'Clayboy Party', 'K. Cole', 'Old Convict', 'Lid Cutty', 'GG Jahfrey', 'Goofy Rabbit', 'Big Adult',
+  'The Past', 'Tractor Scoot', 'Juicy Earth', 'Clayboy Party', 'K. Cole', 'Old Convict', 'Lid Cutty', 'GG Jahfrey', 'Goofy Rabbit', 'Big Adult', 'King Chiefer',
   // GOAT
   'Jontay Best', 'Killa Dwayne', 'Gem & M’s', 'Snoop Hogg', 'Multi-Pack', 'Jake', 'Cubicle Glacier', 'Big Langston',
   'Hey G', 'Duckworthy Lamarcus', 'Eighty Dolla', 'Mickie Spinaj',

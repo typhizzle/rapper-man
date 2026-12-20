@@ -15,6 +15,8 @@ export function dateOf(m = totalMinutes()) { return new Date(START_DATE + dayInd
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Month and year of a game week (negative weeks are before the game started).
+export function weekLabel(w) { const d = new Date(START_DATE + w * 7 * 86400000); return `${MO[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
 export function formatDate(m = totalMinutes()) { const d = dateOf(m); return `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; }
 export function formatTime(m = totalMinutes()) {
   const mm = Math.floor(minuteOfDay(m)); let h = Math.floor(mm / 60); const mi = mm % 60; const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;

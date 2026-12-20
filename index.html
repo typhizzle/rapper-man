@@ -172,6 +172,19 @@ body.touch #hudbtns button .k{display:none}
 .studio .sec{background:var(--wine2);border-radius:12px;padding:10px;margin-top:10px}
 .studio .sec-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.studio .sp{flex:1}
 .studio .lbar{display:flex;align-items:center;gap:6px;margin:4px 0}
+.studio .statcard{background:var(--wine2);border:2px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:2px}
+.studio .statcard b{font-family:Anton,Impact,sans-serif;font-size:26px;color:var(--cream);letter-spacing:.5px}
+.studio .statcard.big b{font-size:40px;color:var(--gold)}.studio .statcard small{opacity:.75;font-size:12px}
+.studio .bar{height:10px;border-radius:6px;background:var(--wine);overflow:hidden;border:1px solid var(--line)}.studio .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#ffe28a)}
+.studio .rankrow{justify-content:flex-start;gap:10px}.studio .rankrow .grow{flex:1;min-width:0}.studio .rankrow .grow small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio .rk{min-width:58px;font-family:Anton,Impact,sans-serif;font-size:18px;color:var(--gold)}.studio .rv{text-align:right}.studio .rv small{display:block}
+.studio .mv{min-width:38px;font-size:12px;font-weight:700}.studio .up{color:#9cff8a}.studio .down{color:#ff8a80}
+.studio .item.mine{outline:2px solid var(--gold);background:#3a2a10}
+.studio .item.col{flex-direction:column;align-items:stretch}.studio .row.tight{margin-top:0;gap:6px;flex-wrap:nowrap}
+.studio .alink{color:var(--cream);font-weight:700;text-decoration:underline;text-decoration-color:rgba(255,200,80,.5)}
+.studio .ava{flex:none;border-radius:50%}.studio .profhead{display:flex;gap:14px;align-items:center;margin:8px 0}
+.studio .spark{width:100%;height:70px;background:var(--wine2);border-radius:10px}
+.studio .pager{justify-content:center;align-items:center}.studio .st-tabs.sub{border-bottom:0;padding:0 0 8px}
 .studio .lbar .bn{width:22px;text-align:right;font-size:12px;opacity:.6}
 .studio .lbar input{flex:1;min-width:0}
 .studio .lbar input.reading{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,210,63,.35)}
@@ -227,7 +240,7 @@ body.touch #hudbtns button .k{display:none}
     <div class="barrow">Energy <span class="bar"><i id="hEnergy"></i></span></div>
     <div class="barrow">Hunger <span class="bar"><i id="hHunger"></i></span></div>
   </div>
-  <div id="hudbtns"><button data-ui="map">Map<span class="k"> (M)</span></button><button data-ui="music">Music<span class="k"> (N)</span></button><button data-ui="inventory">Bag<span class="k"> (I)</span></button><button data-ui="pause">Menu<span class="k"> (Esc)</span></button></div>
+  <div id="hudbtns"><button data-ui="map">Map<span class="k"> (M)</span></button><button data-ui="music">Music<span class="k"> (N)</span></button><button data-ui="industry">Industry<span class="k"> (K)</span></button><button data-ui="inventory">Bag<span class="k"> (I)</span></button><button data-ui="pause">Menu<span class="k"> (Esc)</span></button></div>
   <canvas id="minimap" width="340" height="340"></canvas>
   <div id="prompt" class="hidden"></div>
   <div id="toasts"></div>

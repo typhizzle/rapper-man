@@ -67,7 +67,8 @@ const VIEWS = {
     const ls = music.lyricState(x), st = ls.stats, beat = music.beatOf(x), m = music.ensureMusic(), locked = !!x.releaseId;
     const rec = recordHere(), recErr = rec ? music.canRecord(x, rec) : '';
     const beatsForSong = m.beats.map((b) => `<option value="${b.id}" ${b.id === x.beatId ? 'selected' : ''}>${esc(b.name)} — ${esc(b.producer)} · ${esc(music.genreName(b.genre))} · ${b.bpm} BPM · q${pct(b.quality)}</option>`).join('');
-    const dissTargets = beef.targets().map((t) => `<option value="${esc(t.name)}" ${x.diss === t.name ? 'selected' : ''}>${esc(t.name)} — ${esc(t.tier)}${t.deceased ? ' (deceased)' : ''}</option>`).join('');
+    const tl = beef.targets(); if (x.dissId != null && !tl.some((t) => t.id === x.dissId)) { const t = beef.target(x.dissId); if (t) tl.unshift(t); }
+    const dissTargets = tl.map((t) => `<option value="${t.id}" ${(x.dissId ?? beef.target(x.diss)?.id) === t.id ? 'selected' : ''}>${esc(t.name)} — ${esc(t.tier)}${t.deceased ? ' (deceased)' : ''}</option>`).join('');
     let n = 0;
     const sections = x.sections.map((sec, si) => `<div class="sec"><div class="sec-h"><select data-sec="${si}" class="secType" ${locked ? 'disabled' : ''}>${SECTION_TYPES.map(([k, nm]) => `<option value="${k}" ${k === sec.type ? 'selected' : ''}>${nm}</option>`).join('')}</select><span class="muted">${sec.bars.length} bars</span>${locked ? '' : `<span class="sp"></span><button class="mini" data-action="secup" data-s="${si}">↑</button><button class="mini" data-action="secdown" data-s="${si}">↓</button><button class="mini" data-action="secdel" data-s="${si}">Remove</button>`}</div>
       ${sec.bars.map((b, bi) => `<div class="lbar"><span class="bn">${++n}</span><input class="barIn" data-s="${si}" data-b="${bi}" value="${esc(b)}" maxlength="160" placeholder="Bar ${bi + 1}" ${locked ? 'disabled' : ''}>${locked ? '' : `<button class="mini" data-action="barup" data-s="${si}" data-b="${bi}">↑</button><button class="mini" data-action="bardown" data-s="${si}" data-b="${bi}">↓</button><button class="mini" data-action="bardel" data-s="${si}" data-b="${bi}">×</button>`}</div>`).join('')}
@@ -206,7 +207,7 @@ function bindInputs() {
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, () => fn(el)); };
   on('sTitle', 'input', (el) => { x.title = el.value || 'Untitled'; });
   on('sGenre', 'change', (el) => { x.genre = el.value; touched(x); });
-  on('sDiss', 'change', (el) => { x.diss = el.value || null; });
+  on('sDiss', 'change', (el) => { const t = el.value ? beef.target(+el.value) : null; x.diss = t ? t.name : null; x.dissId = t ? t.id : null; });
   on('sBeat', 'change', (el) => { x.beatId = el.value || null; touched(x); render(); });
   on('sVoice', 'change', (el) => { x.voice = el.value; });
   card.querySelectorAll('.secType').forEach((el) => el.addEventListener('change', () => { x.sections[+el.dataset.sec].type = el.value; touched(x); }));

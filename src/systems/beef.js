@@ -5,40 +5,47 @@
 //  - Same tier or below: they usually respond.
 //  - Their diss tracks appear in the game: you can hear them (AI-written lyrics over a beat in their
 //    genre) and answer with your own. Artists near your level can also diss you first.
-// Until the Phase 3 population exists, targets are the owner's roster artists (with their tiers).
+// Targets are any artist in the 12.56M population (tiers come from the live industry simulation).
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { Rng } from '../core/rng.js';
 import { dayIndex } from './calendar.js';
-import { ROSTER_LISTS, HOTTEST_NOW, TIERS } from '../data/roster.js';
+import { TIERS } from '../data/roster.js';
+import * as ind from '../industry/industry.js';
+import * as P from '../industry/population.js';
 import * as music from './music.js';
 import { STYLES } from '../music/beats.js';
 
-const TIER_IDX = Object.fromEntries(TIERS.map((t, i) => [t.name, i]));
-const GOAT_IDX = TIERS.length - 1;
-
+const info = (id) => ({ id, name: P.nameOf(id), tierIdx: ind.tierIdxOf(id), get tier() { return TIERS[this.tierIdx].name; }, genre: P.genreOf(ind.world(), id), deceased: ind.isDeadNow(id), group: P.typeOf(id) !== 'solo' });
+// Who shows up in the diss-target menu: the owner's artists, the top rappers, rappers around your rank,
+// artists you follow, and anyone you already have beef with. (Any artist can be targeted from their profile.)
 export function targets() {
-  const seen = new Map();
-  for (const l of ROSTER_LISTS) for (const a of l.artists) if (!seen.has(a.name)) seen.set(a.name, { name: a.name, tier: l.tier, tierIdx: TIER_IDX[l.tier], genre: a.genres[0], deceased: !!a.deceased, group: a.type === 'group' });
-  // Hottest-list stars who aren't in a rap tier are treated as top-tier for recognition.
-  for (const a of HOTTEST_NOW.artists) if (!seen.has(a.name)) seen.set(a.name, { name: a.name, tier: 'Superstar', tierIdx: GOAT_IDX, genre: a.genres[0], deceased: false, group: a.type === 'group' });
-  return [...seen.values()].sort((a, b) => a.tierIdx - b.tierIdx || a.name.localeCompare(b.name));
+  const ids = new Set(P.NAMED_IDS().filter((id) => P.isRapper(id)));
+  const lb = ind.leaderboard('rappers');
+  if (lb) { for (let k = 0; k < 25; k++) ids.add(lb.ids[k]); const me = (ind.playerRanks().rapper || lb.ids.length) - 1; for (let k = Math.max(0, me - 25); k < Math.min(lb.ids.length, me + 25); k++) ids.add(lb.ids[k]); }
+  for (const id of ind.ensureIndustry().followed) ids.add(id);
+  for (const b of ensureBeef().beefs) if (b.targetId != null) ids.add(b.targetId);
+  return [...ids].map(info).sort((a, b) => b.tierIdx - a.tierIdx || a.name.localeCompare(b.name));
 }
-export const target = (name) => targets().find((t) => t.name === name);
-export function playerTierIdx() { return TIER_IDX[music.careerTier()] ?? 0; }
+export function target(key) {
+  if (key == null || key === '') return null;
+  const id = typeof key === 'number' ? key : /^\d+$/.test(String(key)) ? +key : P.namedIdOf(key);
+  return id == null ? null : info(id);
+}
+export function playerTierIdx() { return ind.playerTierIdx(); }
 
 export function ensureBeef(s = game.state) { if (!s.beef) s.beef = { beefs: [], pending: [], npcTracks: [], nextId: 1 }; return s.beef; }
 export const beefWith = (name) => ensureBeef().beefs.find((b) => b.target === name && b.status === 'active');
 function beefFor(name) {
   const B = ensureBeef(); let b = beefWith(name);
-  if (!b) { b = { id: 'f' + (B.nextId++), target: name, startedDay: dayIndex(), heat: 0, events: [], status: 'active', playerTracks: 0, theirTracks: 0 }; B.beefs.push(b); }
+  if (!b) { const t = target(name); b = { id: 'f' + (B.nextId++), target: name, targetId: t ? t.id : null, startedDay: dayIndex(), heat: 0, events: [], status: 'active', playerTracks: 0, theirTracks: 0 }; B.beefs.push(b); }
   return b;
 }
-const note = (b, who, kind, text, extra = {}) => { b.events.push({ day: dayIndex(), who, kind, text, ...extra }); bus.emit('toast', text); };
+const note = (b, who, kind, text, extra = {}) => { b.events.push({ day: dayIndex(), who, kind, text, ...extra }); bus.emit('toast', text); if (kind === 'diss' || kind === 'noticed') ind.news(text, b.targetId != null ? [b.targetId] : [], 'beef'); };
 
 // How a release aimed at someone lands. Called by the music system when a diss song comes out.
 export function onDissReleased(x) {
-  const s = game.state, t = target(x.diss); if (!t || !x.stats) return;
+  const s = game.state, t = target(x.dissId ?? x.diss); if (!t || !x.stats) return;
   const gap = t.tierIdx - playerTierIdx();
   const r = new Rng(`${s.worldSeed}:diss:${x.id}`);
   const b = beefFor(t.name); b.playerTracks++; b.heat += 1;
@@ -68,7 +75,7 @@ function process(day) {
   const due = B.pending.filter((p) => p.due <= day); B.pending = B.pending.filter((p) => p.due > day);
   for (const p of due) {
     const b = B.beefs.find((q) => q.id === p.beef); if (!b) continue;
-    const t = target(b.target), me = s.player.artistName, r = new Rng(`${s.worldSeed}:resp:${b.id}:${b.events.length}`);
+    const t = target(b.targetId ?? b.target), me = s.player.artistName, r = new Rng(`${s.worldSeed}:resp:${b.id}:${b.events.length}`);
     if (p.kind === 'diss') {
       const track = npcDiss(t, b, r);
       note(b, b.target, 'diss', `${b.target} fired back with a diss track: "${track.title}". Go listen and respond.`, { track: track.id });
@@ -80,6 +87,7 @@ function process(day) {
     const r = new Rng(`${s.worldSeed}:npcbeef:${day}`), mine = playerTierIdx();
     if (r.chance(0.04)) {
       const pool = targets().filter((t) => !t.deceased && Math.abs(t.tierIdx - mine) <= 1 && !beefWith(t.name));
+      for (const t of pool) if (t.tierIdx > mine) ind.addBoost(t.id, 0);
       if (pool.length) { const t = r.pick(pool); const b = beefFor(t.name); const track = npcDiss(t, b, r); note(b, t.name, 'diss', `${t.name} just dropped a diss track about YOU: "${track.title}". Listen and decide if you'll respond.`, { track: track.id }); }
     }
   }

@@ -24,6 +24,10 @@ import * as music from './systems/music.js';
 import { ensureBeef } from './systems/beef.js';
 import { ensureGenres } from './systems/genres.js';
 import { openStudio } from './ui/studio.js';
+import { openIndustry } from './ui/industryui.js';
+import * as ind from './industry/industry.js';
+import { ensureDeals } from './systems/deals.js';
+import { ensureLevel } from './systems/level.js';
 import { runRestaurant, runRetail, miniOpen } from './ui/minigames.js';
 import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
@@ -179,7 +183,7 @@ function teardownWorld() {
 function startGame(s) {
   teardownWorld();
   game.state = s;
-  music.ensureMusic(s); ensureBeef(s); ensureGenres(s);
+  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ind.ensureIndustry(s); ind.startIndustry();
   R.theme = CITIES[s.cityId] || CITIES.houston;
   R.city = createCity(R.theme);
   scene.add(R.city.group);
@@ -451,7 +455,7 @@ function openMenu(view = 'main') {
   const views = {
     main: `<h2>${esc(p.artistName)}</h2><p>Slot ${currentSlot()} · ${cal.playerAge()} years old · ${esc(pers)} · ${esc(genre)} · ${esc(R.theme.name)}</p>
       <div class="list">
-        <div class="item"><div><b>Career</b><small>${esc(music.careerTier())} · ${s.music.songs.length} songs · ${s.music.releases.length} releases · ${Math.round(s.career.fans).toLocaleString('en-US')} fans · ${s.career.monthlyListeners.toLocaleString('en-US')} monthly listeners. World rankings arrive in Phase 3.</small></div><button data-action="music">Music</button></div>
+        <div class="item"><div><b>Career</b><small>${esc(music.careerTier())} · ${s.music.songs.length} songs · ${s.music.releases.length} releases · ${Math.round(s.career.fans).toLocaleString('en-US')} fans · ${s.career.monthlyListeners.toLocaleString('en-US')} monthly listeners · Rapper Level ${s.career.level || 1} · world rank ${ind.playerRanks().world ? '#' + ind.playerRanks().world.toLocaleString('en-US') : 'counting…'}</small></div><button data-action="industry">Industry</button><button data-action="music">Music</button></div>
         <div class="item"><div><b>Day job</b><small>${s.job ? `${esc(jobs.JOBS[s.job.id].title)} at ${esc(R.theme.work[s.job.id])} · ${s.job.shifts} shifts · ${money(s.job.earned)} earned` : 'None. Workplaces are blue J markers on the map.'}</small></div></div>
         <div class="item"><div><b>Home</b><small>${esc(HOMES[s.home.type].name)} · rent ${money(HOMES[s.home.type].rentWeekly)}/week, charged Mondays</small></div></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
@@ -463,7 +467,7 @@ function openMenu(view = 'main') {
       <div class="item"><div><b>Graphics quality</b><small>Now: ${R.quality}${s.settings.quality === 'auto' ? ' (auto)' : ''}</small></div><div class="chips">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-action="q" data-q="${q}" class="${s.settings.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
       <div class="item"><div><b>Invert camera up/down</b></div><button data-action="inv">${s.settings.invertY ? 'On' : 'Off'}</button></div>
       <div class="item"><div><b>Camera sensitivity</b><small>${s.settings.sensitivity.toFixed(1)}×</small></div><div class="chips"><button data-action="sens" data-d="-0.2">−</button><button data-action="sens" data-d="0.2">+</button></div></div>
-      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, M map, I bag, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
+      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, M map, N music, K industry, I bag, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
       <div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     backup: `<h2>Save backup</h2><p>Your game already autosaves every second on this device (two copies), plus a private cloud copy when available. A backup lets you move your save to another device.</p>
       <textarea id="bk" readonly>${esc(exportSaveText())}</textarea>
@@ -472,6 +476,7 @@ function openMenu(view = 'main') {
   openPanel(views[view], async (act, ds) => {
     if (act === 'v') return openMenu(ds.v);
     if (act === 'music') return music_(atStudio());
+    if (act === 'industry') return openIndustry();
     if (act === 'q') { s.settings.quality = ds.q; applyQuality(); return openMenu('settings'); }
     if (act === 'inv') { s.settings.invertY = !s.settings.invertY; applyQuality(); return openMenu('settings'); }
     if (act === 'sens') { s.settings.sensitivity = Math.max(0.4, Math.min(2.4, s.settings.sensitivity + Number(ds.d))); applyQuality(); return openMenu('settings'); }
@@ -541,7 +546,8 @@ function frame() {
     if (consume('map')) openMap(false);
     else if (consume('inventory')) openInventory();
     else if (consume('music')) music_(atStudio());
-  } else if (modal && (consume('map') || consume('inventory') || consume('music'))) closePanel();
+    else if (consume('industry')) openIndustry();
+  } else if (modal && (consume('map') || consume('inventory') || consume('music') || consume('industry'))) closePanel();
   const frozen = modal || talking;
   const world = R.world;
   const wrapped = { resolve: (x, z, r) => { let q = world.resolve(x, z, r); if (!R.interior) { q = R.peds.push(q.x, q.z, r); q = R.traffic.push(q.x, q.z, r); q = world.resolve(q.x, q.z, r); } return q; }, groundY: world.groundY };
@@ -584,7 +590,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, saveNow, cal, input, jobs }; // test hook
+  window.__rm = { R, game, saveNow, cal, input, jobs, ind, music }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();

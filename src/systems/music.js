@@ -11,6 +11,10 @@ import { restore } from './needs.js';
 import { barStats, MIN_WORDS } from '../music/lyrics.js';
 import { streamFactor, recordPlayerStreams, ensureGenres } from './genres.js';
 import { GENRES } from '../data/options.js';
+import * as lvl from './level.js';
+import * as agents from './agents.js';
+import * as deals from './deals.js';
+import * as ind from '../industry/industry.js';
 
 export const RELEASE_TYPES = {
   single:  { name: 'Single',  min: 1, max: 1 },
@@ -30,7 +34,7 @@ export const CERTS = [[10_000_000, 'Diamond'], [2_000_000, 'Multi-Platinum'], [1
 const PLAYLISTS = {
   any: ['Fresh Finds Rap', 'Block Heat', 'Hype Mode', 'New Wave Weekly', 'Underground Gems'],
   trap: ['Trap Season'], drill: ['Drill Zone'], mumble: ['Rockstar Energy'], melodic: ['Melody Waves'], emo: ['Sad Hours'], oldschool: ['Golden Era Revival'],
-  lyricist: ['Lyrical Heads'], southern: ['Southern Comfort'], slab: ['Chopped & Slowed'], pop: ['Rap Pop Hits'], twerk: ['Shake Room'], meme: ['Meme Machine'], christian: ['Sunday Praise Rap'],
+  lyricist: ['Lyrical Heads'], southern: ['Southern Comfort'], slab: ['Chopped & Slowed'], pop: ['Rap Pop Hits'], twerk: ['Shake Room'], meme: ['Meme Machine'], christian: ['Sunday Praise Rap'], psychedelic: ['Astral Waves'],
 };
 
 export function ensureMusic(s = game.state) {
@@ -65,6 +69,8 @@ function reception(x) { return new Rng(x.imported ? 'import:' + x.imported.key :
 export function beatOf(x) { return x.beatId ? ensureMusic().beats.find((b) => b.id === x.beatId) : null; }
 
 // ---------- recording ----------
+// Signed to a major or mid-size label: they pay for pro-studio sessions.
+export function sessionFee(studioId) { const d = game.state.deal; return d && d.size !== 'indie' && studioId === 'pro' ? 0 : STUDIOS[studioId].fee; }
 export function canRecord(x, studioId) {
   const s = game.state, st = STUDIOS[studioId];
   if (!st) return 'Unknown studio.';
@@ -72,7 +78,7 @@ export function canRecord(x, studioId) {
   if (!x.imported && !beatOf(x)) return 'Pick a beat for this song first.';
   if (!lyricState(x).ready) return `Write at least ${MIN_WORDS} words first.`;
   if (studioId === 'home' && !hasGear(s)) return 'You need recording gear at home.';
-  if (s.finances.cash < st.fee) return `A session costs ${money(st.fee)}.`;
+  if (s.finances.cash < sessionFee(studioId)) return `A session costs ${money(sessionFee(studioId))}.`;
   if (s.needs.energy < 15) return 'You\'re too tired to record. Rest first.';
   return '';
 }
@@ -80,7 +86,7 @@ export function canRecord(x, studioId) {
 export function record(x, studioId, { live = true } = {}) {
   const s = game.state, c = s.career, st = STUDIOS[studioId];
   const err = canRecord(x, studioId); if (err) return { ok: false, msg: err };
-  if (st.fee) transact(-st.fee, `${st.name} session — ${x.title}`);
+  const fee = sessionFee(studioId); if (fee) transact(-fee, `${st.name} session — ${x.title}`);
   advance(st.hours * 60); restore('energy', -15);
   const r = new Rng(`${s.worldSeed}:rec:${x.id}:${c.sessions}`);
   const mix = Math.max(0.1, Math.min(0.98, st.mix + (c.skill - 0.3) * 0.25 + r.float(-0.06, 0.06) - (live ? 0 : 0.05)));
@@ -107,7 +113,7 @@ export function canRelease(type, songIds, promo) {
   if (songIds.length < T.min || songIds.length > T.max) return `${T.name}s have ${T.min === T.max ? T.min : `${T.min}–${T.max}`} song${T.max > 1 ? 's' : ''}.`;
   for (const id of songIds) { const x = song(id); if (!x || !x.recorded) return 'Every song has to be recorded first.'; if (x.releaseId && type === 'single') return `"${x.title}" is already out.`; }
   if (type !== 'single' && songIds.every((id) => song(id).releaseId)) return 'At least one song has to be new.';
-  if (game.state.finances.cash < promo) return `You don't have ${money(promo)} for promotion.`;
+  if (promo > 0 && game.state.finances.cash < promo) return `You don't have ${money(promo)} for promotion.`;
   return '';
 }
 export function releaseMusic({ type, title, songIds, promo = 0 }) {
@@ -121,10 +127,14 @@ export function releaseMusic({ type, title, songIds, promo = 0 }) {
     const x = song(id);
     if (x.releaseId) return;               // a single re-used on a project keeps its own run
     x.releaseId = rel.id; x.status = 'released';
+    if (s.deal) x.deal = { labelId: s.deal.labelId, signedWeek: s.deal.signedWeek, royalty: s.deal.royalty, masters: s.deal.masters };
     const focus = type === 'single' ? 1 : (i === 0 ? 0.9 : 0.55) * projectBoost;
     x.stats = startRun(x, rel, focus, promo / Math.max(1, songIds.length) * (type === 'single' ? 1 : 1.5));
+    lvl.addXp(lvl.SONG_XP_NOW, `Released "${x.title}"`);
   });
   c.lastReleaseDay = dayIndex();
+  if (s.deal) rel.label = s.deal.label;
+  deals.onRelease(rel);
   bus.emit('released', { rel });
   return { ok: true, msg: `${RELEASE_TYPES[type].name} "${rel.title}" is out.`, rel };
 }
@@ -133,9 +143,13 @@ function startRun(x, rel, focus, promo) {
   const s = game.state, c = s.career, q = x.quality;
   const r = new Rng(`${s.worldSeed}:run:${x.id}:${rel.id}`);
   const reach = 45 + c.fans * 0.32 + c.followers * 0.03;
-  const promoMult = 1 + Math.log10(1 + promo / 20) * 0.8;
+  // A label multiplies promotion (and spends its own budget); a feature brings the other artist's listeners.
+  const labelPromo = s.deal ? s.deal.promo : 1;
+  const promoMult = (1 + Math.log10(1 + promo / 20) * 0.8) * labelPromo;
+  const featMult = x.feat ? 1 + Math.min(3, Math.log10(1 + x.feat.ml / (c.monthlyListeners + 200))) * 0.5 : 1;
   const qm = 0.12 + 1.75 * q * q;
-  const base = reach * qm * promoMult * focus * streamFactor(x.genre, s.cityId);
+  const base = reach * qm * promoMult * featMult * focus * streamFactor(x.genre, s.cityId) * lvl.levelReach(s);
+  if (x.feat) ind.addBoost(x.feat.id, 0.2, 6);
   const pFlop = Math.max(0.04, 0.55 - q * 0.65), pViral = 0.008 + 0.09 * q ** 3 + Math.min(0.03, promo / 200000), pHit = q > 0.68 ? 0.04 + (q - 0.68) * 0.8 : 0.008, pSlow = 0.14, pRes = 0.04;
   const roll = r.next(); let traj = 'normal', acc = 0;
   for (const [t, p] of [['flop', pFlop], ['viral', pViral], ['hit', pHit], ['slowburn', pSlow], ['resurgence', pRes]]) { acc += p; if (roll < acc) { traj = t; break; } }
@@ -155,6 +169,10 @@ function curve(st, d) {
     default: return normal;
   }
 }
+function priorMonthAvg(x) {
+  const prev = game.state.music.songs.filter((q) => q !== x && q.stats && q.stats.xpDone);
+  return prev.length ? prev.reduce((a, q) => a + q.stats.month1, 0) / prev.length : 0;
+}
 // One game day for every released song.
 export function simulateDay(day = dayIndex()) {
   const s = game.state; if (!s) return null; const c = s.career; ensureMusic(s);
@@ -171,14 +189,17 @@ export function simulateDay(day = dayIndex()) {
     if (st.traj === 'viral' && d === st.viralDay) news.push(`"${x.title}" is blowing up on social media!`);
     if (st.traj === 'resurgence' && d === st.resDay - 10) news.push(`"${x.title}" is getting a second life — people are rediscovering it.`);
     st.total += n; if (d === 0) st.day1 = n; if (d < 7) st.week1 += n; if (d < 30) st.month1 += n;
+    if (d === 29 && !st.xpDone) { st.xpDone = true; lvl.addXp(lvl.songPerformanceXp(x, priorMonthAvg(x)), `"${x.title}" first month`); }
     st.daily.push(n); if (st.daily.length > 35) st.daily.shift(); st.peakDaily = Math.max(st.peakDaily, n);
-    const rev = n * PER_STREAM; st.revenue += rev; money += rev;
+    let rev = n * deals.songRate(x);
+    if (x.deal && s.deal && s.deal.signedWeek === x.deal.signedWeek && s.deal.labelId === x.deal.labelId) rev = deals.recoup(rev);
+    st.revenue += rev; money += rev;
     const conv = (0.005 + 0.03 * x.quality * x.quality) * (1 - Math.min(0.9, c.fans / 2e8));
     const f = n * conv; st.fansGained += f; fansToday += f;
     const rel = release(x.releaseId); if (rel) { rel.stats.streams += n; if (d === 0) rel.stats.day1 += n; if (d < 7) rel.stats.week1 += n; rel.stats.revenue += rev; }
     recordPlayerStreams(x.genre, n);
     const units = st.total / 150; const cert = CERTS.find(([u]) => units >= u);
-    if (cert && st.cert !== cert[1]) { st.cert = cert[1]; news.push(`"${x.title}" is certified ${cert[1]}!`); }
+    if (cert && st.cert !== cert[1]) { st.cert = cert[1]; news.push(`"${x.title}" is certified ${cert[1]}!`); lvl.addXp(/Diamond/.test(cert[1]) ? 3 : /Multi|\d×/.test(cert[1]) ? 1.5 : /Platinum/.test(cert[1]) ? 1 : 0.5, `"${x.title}" ${cert[1]}`); }
     streamsToday += n;
   }
   // Fans drift away slowly if you go quiet for two months.
@@ -191,6 +212,7 @@ export function simulateDay(day = dayIndex()) {
   c.peakListeners = Math.max(c.peakListeners, c.monthlyListeners);
   if (c.monthlyListeners >= 2_000) c.everUnderground = true;   // Underground is a floor: never back to Unknown
   c.popularity = Math.max(0, Math.min(100, Math.round(100 * Math.log10(1 + c.monthlyListeners) / 8 * 10) / 10));
+  money = agents.takeCut(money);
   if (money >= 0.01) transact(Math.round(money * 100) / 100, 'Streaming royalties');
   for (const n of news) bus.emit('toast', n);
   return { streams: streamsToday, fans: fansToday, money, news };
@@ -233,8 +255,4 @@ export function buyGear() {
   if (!spend(GEAR_PRICE, 'Home recording gear (mic, interface, laptop)')) return { ok: false, msg: `Gear costs ${money(GEAR_PRICE)}.` };
   s.home.gear = true; return { ok: true, msg: 'Recording gear set up at home. You can record there now.' };
 }
-export function careerTier(c = game.state.career) {
-  // Phase 2 placeholder until the Phase 3 population ranks you: tiers by monthly listeners.
-  const ml = c.monthlyListeners;
-  return ml >= 30_000_000 ? 'Famous' : ml >= 5_000_000 ? 'Well-Known' : ml >= 600_000 ? 'Breakout' : ml >= 60_000 ? 'Up-and-Coming' : (ml >= 2_000 || c.everUnderground) ? 'Underground' : 'Unknown';
-}
+export function careerTier() { return ind.playerTierName(); }   // from the worldwide population (industry.js)

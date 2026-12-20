@@ -11,7 +11,7 @@ import { GENRES } from '../data/options.js';
 export const START_POPULARITY = {
   trap: 92, melodic: 90, mumble: 88, pop: 86,
   twerk: 74, drill: 71, southern: 68,
-  oldschool: 56, lyricist: 53, christian: 50,
+  oldschool: 56, lyricist: 53, christian: 50, psychedelic: 48,
   emo: 36, meme: 33, slab: 30,
 };
 export const LEVELS = [[80, 'Very High'], [62, 'High'], [45, 'Moderate'], [0, 'Low']];
