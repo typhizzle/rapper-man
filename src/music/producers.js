@@ -29,7 +29,7 @@ export function producerRoster(cityId) {
   return list;
 }
 function beatTitle(r) { return `${r.pick(['Midnight', 'Cold', 'Gold', 'Purple', 'Velvet', 'Glass', 'Smoke', 'Neon', 'Concrete', 'Candy', 'Holy', 'Lost', 'Heavy', 'Sweet', 'Wild', 'Blue'])} ${r.pick(['Rain', 'Drive', 'Season', 'Paint', 'Dreams', 'Block', 'Hour', 'Prayer', 'Wave', 'Engine', 'Mirror', 'Riot', 'Bounce', 'Static', 'Ride', 'Lights'])}`; }
-function makeBeat(r, producer, genre, mood, bpm, quality, price) {
+export function makeBeat(r, producer, genre, mood, bpm, quality, price) {
   const st = STYLES[genre]; bpm = bpm || r.int(st.bpm[0], st.bpm[1]);
   return { id: `b${Math.floor(r.next() * 1e9).toString(36)}`, seed: Math.floor(r.next() * 1e9), name: beatTitle(r), producerId: producer.id, producer: producer.name, genre, mood: mood || r.pick(['dark', 'hype', 'chill', 'sad', 'happy', 'aggressive']), bpm, quality: Math.round(quality * 100) / 100, price };
 }

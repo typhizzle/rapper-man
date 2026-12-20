@@ -4,7 +4,7 @@ import { HOMES } from '../data/housing.js';
 import { buildAvatar } from '../character/avatar.js';
 import { defaultAppearance } from '../core/state.js';
 
-function room(w, d, h, floor, wall) {
+export function room(w, d, h, floor, wall) {
   const g = new THREE.Group();
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: floor })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; g.add(fl);
   const ce = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0xf0ebe2 })); ce.rotation.x = Math.PI / 2; ce.position.y = h; g.add(ce);
@@ -14,12 +14,12 @@ function room(w, d, h, floor, wall) {
   }
   return g;
 }
-function boxMesh(g, w, h, d, color, x, y, z, solidList) {
+export function boxMesh(g, w, h, d, color, x, y, z, solidList) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m);
   if (solidList) solidList.push({ x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2 });
   return m;
 }
-function makeResolver(w, d, solids) {
+export function makeResolver(w, d, solids) {
   return (x, z, r) => {
     for (const c of solids) {
       const px = Math.max(c.x0, Math.min(x, c.x1)), pz = Math.max(c.z0, Math.min(z, c.z1));
@@ -31,11 +31,21 @@ function makeResolver(w, d, solids) {
   };
 }
 
-export function buildHomeInterior(homeType, ownsGear = false) {
-  const home = HOMES[homeType];
-  const big = home.rooms === 'house';
-  const W = big ? 14 : 10, D = big ? 10 : 8, H = 2.8;
-  const g = room(W, D, H, big ? 0x8a6a4a : 0x9c8a74, big ? 0xd9cdb8 : 0xcfc4b0);
+// Bigger bought places: room size and finish by property type.
+const PROP_ROOM = {
+  condo:     { W: 13, D: 10, H: 3.0, floor: 0x6e6a66, wall: 0xe6e2dc },
+  house:     { W: 15, D: 11, H: 2.9, floor: 0x8a6a4a, wall: 0xdccfb8 },
+  bighouse:  { W: 18, D: 13, H: 3.2, floor: 0x7a5a3c, wall: 0xe8dcc6 },
+  penthouse: { W: 20, D: 14, H: 3.6, floor: 0x2c2c30, wall: 0xf0eeea, glass: true },
+  mansion:   { W: 24, D: 16, H: 4.2, floor: 0xd8d0c4, wall: 0xf4efe6 },
+  estate:    { W: 28, D: 18, H: 4.6, floor: 0xe4dccf, wall: 0xf8f3ea },
+};
+export function buildHomeInterior(homeType, ownsGear = false, opts = {}) {
+  const pr = PROP_ROOM[homeType];
+  const home = HOMES[homeType] || { name: opts.name || 'Home', rooms: 'house', studioGear: false };
+  const big = !!pr || home.rooms === 'house';
+  const W = pr ? pr.W : big ? 14 : 10, D = pr ? pr.D : big ? 10 : 8, H = pr ? pr.H : 2.8;
+  const g = room(W, D, H, pr ? pr.floor : big ? 0x8a6a4a : 0x9c8a74, pr ? pr.wall : big ? 0xd9cdb8 : 0xcfc4b0);
   const solids = [], points = [];
   // bed
   boxMesh(g, 2, 0.5, 2.3, 0x5a3a2a, -W / 2 + 1.2, 0, -D / 2 + 1.4, solids);
@@ -73,11 +83,32 @@ export function buildHomeInterior(homeType, ownsGear = false) {
     boxMesh(g, 1.6, 0.75, 1, 0x7a5a3a, 3, 0, 2, solids);
     boxMesh(g, 0.4, 1.8, 1.6, 0x5a4030, -W / 2 + 0.25, 0, 0.5, solids);
   }
+  if (pr) addFurniture(g, W, D, H, opts.furniture || [], solids, points, pr);
   // exit door
   const door = boxMesh(g, 1.1, 2.2, 0.08, 0x6b2d1f, 0, 0, D / 2 - 0.05);
   points.push({ kind: 'exit', x: 0, z: D / 2 - 0.9, label: 'Go outside' });
-  const light = new THREE.PointLight(0xffe2b8, 14, 16, 1.6); light.position.set(0, H - 0.3, 0); g.add(light);
-  return { group: g, resolve: makeResolver(W, D, solids), points, spawn: { x: 0, z: D / 2 - 1.6, ry: Math.PI }, name: home.name, size: [W, D, H] };
+  const light = new THREE.PointLight(0xffe2b8, pr ? 10 + W : 14, pr ? W * 1.4 : 16, 1.6); light.position.set(0, H - 0.3, 0); g.add(light);
+  if (pr && W > 16) for (const sx of [-1, 1]) { const l2 = new THREE.PointLight(0xfff0d8, 10, W, 1.6); l2.position.set(sx * W / 4, H - 0.3, 0); g.add(l2); }
+  return { group: g, resolve: makeResolver(W, D, solids), points, spawn: { x: 0, z: D / 2 - 1.6, ry: Math.PI }, name: opts.name || home.name, size: [W, D, H] };
+}
+
+// Furniture the player bought shows up in fixed spots in owned homes.
+function addFurniture(g, W, D, H, f, solids, points, pr) {
+  const has = (id) => f.includes(id);
+  if (pr.glass) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, H * 0.75), new THREE.MeshLambertMaterial({ color: 0x7fb0d8, emissive: 0x1a3048 })); gl.position.set(0, H * 0.45, -D / 2 + 0.02); g.add(gl); }
+  if (has('couch')) { boxMesh(g, 3, 0.45, 1, 0x2a1a12, W / 2 - 3, 0, 1, solids); boxMesh(g, 3, 0.55, 0.3, 0x24160f, W / 2 - 3, 0.45, 1.4); points.push({ kind: 'relax', x: W / 2 - 3, z: 2.3, label: 'Relax on the couch' }); }
+  if (has('bigtv')) { const tv = boxMesh(g, 2.4, 1.35, 0.08, 0x050505, W / 2 - 3, 0.7, -1.4); tv.material = new THREE.MeshLambertMaterial({ color: 0x050505, emissive: 0x1a3a6a }); }
+  if (has('console')) { boxMesh(g, 0.5, 0.12, 0.35, 0x111111, W / 2 - 3, 0.55, -1.25); points.push({ kind: 'relax', x: W / 2 - 4.6, z: -0.4, label: 'Play video games' }); }
+  if (has('art')) for (const [x, c] of [[-W / 4, 0xd8463a], [W / 4, 0x2a6ad8]]) { const a = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), new THREE.MeshLambertMaterial({ color: c })); a.position.set(x, 1.7, D / 2 - 0.03); a.rotation.y = Math.PI; g.add(a); }
+  if (has('plants')) for (const [x, z] of [[-W / 2 + 0.5, D / 2 - 0.5], [W / 2 - 0.5, D / 2 - 0.5], [W / 2 - 0.5, -D / 2 + 1.5]]) { boxMesh(g, 0.4, 0.4, 0.4, 0x6b4a32, x, 0, z, solids); const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshLambertMaterial({ color: 0x2f8a3a })); leaf.position.set(x, 0.85, z); g.add(leaf); }
+  if (has('platinum')) for (let i = 0; i < 4; i++) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), new THREE.MeshLambertMaterial({ color: i % 2 ? 0xd8d8e0 : 0xe8c23a, emissive: 0x302810 })); pl.position.set(-W / 2 + 0.03, 1.6, -2 + i * 0.8); pl.rotation.y = Math.PI / 2; g.add(pl); }
+  if (has('booth')) { boxMesh(g, 1.6, 2.2, 1.6, 0x3a3a44, -W / 2 + 4, 0, D / 2 - 1.2, solids); }
+  if (has('prostudio')) { boxMesh(g, 3, 0.9, 1, 0x1a1a1a, -W / 2 + 4.5, 0, -D / 2 + 1.2, solids); for (let k = 0; k < 8; k++) boxMesh(g, 0.2, 0.04, 0.2, [0xff3a3a, 0x3aff7a, 0xffd23a][k % 3], -W / 2 + 3.3 + k * 0.33, 0.9, -D / 2 + 1.2); for (const sx of [-1.8, 1.8]) boxMesh(g, 0.5, 1.4, 0.5, 0x0c0c0c, -W / 2 + 4.5 + sx, 0, -D / 2 + 0.7, solids); points.push({ kind: 'homestudio', x: -W / 2 + 4.5, z: -D / 2 + 2.3, label: 'Pro studio room' }); }
+  if (has('pooltable')) { boxMesh(g, 2.4, 0.8, 1.3, 0x4a2a14, 2, 0, D / 2 - 3, solids); boxMesh(g, 2.2, 0.03, 1.1, 0x1a6a3a, 2, 0.8, D / 2 - 3); points.push({ kind: 'relax', x: 2, z: D / 2 - 1.8, label: 'Shoot pool' }); }
+  if (has('jacuzzi')) { boxMesh(g, 2.6, 0.7, 2.6, 0xd8d8d8, -W / 2 + 2, 0, -1.5, solids); const w = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshLambertMaterial({ color: 0x3ac8e8, emissive: 0x0a4a6a })); w.rotation.x = -Math.PI / 2; w.position.set(-W / 2 + 2, 0.66, -1.5); g.add(w); points.push({ kind: 'relax', x: -W / 2 + 3.8, z: -1.5, label: 'Get in the jacuzzi' }); }
+  if (has('chandelier')) { const ch = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshLambertMaterial({ color: 0xfff8e0, emissive: 0x8a7a40 })); ch.position.set(0, H - 0.9, 0); g.add(ch); const l = new THREE.PointLight(0xfff0c0, 14, W, 1.4); l.position.set(0, H - 1.2, 0); g.add(l); }
+  // big homes always have a dining table and an extra sofa so they never feel empty
+  boxMesh(g, 2.4, 0.75, 1.2, 0x5a3a24, 0, 0, -D / 2 + 2, solids);
 }
 
 export function buildStoreInterior(storeId) {

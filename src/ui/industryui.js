@@ -12,6 +12,8 @@ import * as agents from '../systems/agents.js';
 import * as lvl from '../systems/level.js';
 import * as beef from '../systems/beef.js';
 import { GENRES } from '../data/options.js';
+import * as npc from '../industry/npclife.js';
+import * as awards from '../systems/awards.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
@@ -193,6 +195,7 @@ const VIEWS = {
         <div class="statcard"><small>Net worth</small><b>${money(p.netWorth)}</b><small>${p.ach ? `${p.ach.toFixed(1)} achievement pts` : 'no major awards yet'}</small></div>
       </div>
       <p class="muted">Sound: ${esc(p.styles.join(', '))}</p>
+      ${(() => { const pa = npc.partnerOf(id), tr = npc.tourOf(id), kids = npc.kidsOf(id), aw = awards.winsOf(id); const bits = []; if (pa) bits.push(`${{ dating: 'Dating', engaged: 'Engaged to', married: 'Married to' }[pa.status]} <a class="alink" data-action="artist" data-id="${pa.id}">${esc(P.nameOf(pa.id))}</a>`); if (kids) bits.push(`${kids} kid${kids > 1 ? 's' : ''}`); if (tr) bits.push(`On the ${esc(tr.name)} (${tr.shows} shows)`); if (aw.length) bits.push(`🏆 ${aw.length} award${aw.length > 1 ? 's' : ''}: ${esc(aw.slice(-3).map((x) => `${x.cat} ${x.year}`).join(', '))}`); return bits.length ? `<p class="muted">${bits.join(' · ')}</p>` : ''; })()}
       ${p.dead ? '' : `<div class="row">
         <button data-action="follow" data-id="${id}">${followed ? 'Unfollow' : 'Follow'}</button>
         ${fq.can ? `<select id="aSong"><option value="">Pick an unreleased song…</option>${unreleased.map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select><button data-action="askfeat" data-id="${id}" ${unreleased.length ? '' : 'disabled'}>Ask for a feature (${money(fq.fee)})</button>` : `<span class="muted">${esc(fq.why)}</span>`}

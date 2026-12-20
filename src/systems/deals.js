@@ -124,7 +124,7 @@ export function featureQuote(id) {
   if (ind.isDeadNow(id, w)) return { can: false, why: `${P.nameOf(id)} has passed away.` };
   const pr = ind.profile(id, w), gap = pr.tierIdx - ind.playerTierIdx();
   if (pr.retired) return { can: false, why: `${pr.name} is retired.` };
-  const friend = (s.relations && s.relations[`a${id}`]?.friendship) || 0;
+  const friend = Math.max(0, (s.contacts && s.contacts[`a${id}`]?.friendship) || 0);
   let p = gap <= -1 ? 0.9 : gap === 0 ? 0.75 : gap === 1 ? 0.45 : gap === 2 ? 0.14 : 0.015;
   p = Math.min(0.97, p * pr.approach + friend / 200 + (gap <= 2 ? agents.perk('features') : agents.perk('features') * 0.15));
   const cross = P.isRapGenre(pr.genre) !== P.isRapGenre(s.player.genre);

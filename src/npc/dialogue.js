@@ -5,6 +5,7 @@ import { DISTRICT_INFO } from '../data/districts.js';
 import { CITIES } from '../data/cities.js';
 import { GENRES } from '../data/options.js';
 import { Rng } from '../core/rng.js';
+import * as rel from '../systems/relations.js';
 
 const GREET = {
   friendly: ['Hey there! Nice day, huh?', 'Hi! You look like you\'re on a mission.'],
@@ -14,8 +15,9 @@ const GREET = {
   skeptical: ['Do I know you?', 'You selling something?'],
   hype: ['Yo yo yo! What\'s good?', 'Ayy, what\'s up!'],
 };
-export function contactOf(c) { return game.state.contacts[c.id]; }
+export function contactOf(c) { return rel.contact(rel.keyOf(c)); }
 export function relationshipLabel(f) { return f >= 60 ? 'Friend' : f >= 30 ? 'Friendly' : f >= 10 ? 'Acquaintance' : f <= -10 ? 'Dislikes you' : 'Met once'; }
+export const contactLabel = (k) => rel.label(k);
 
 export function greeting(c) {
   const k = contactOf(c);
@@ -30,11 +32,7 @@ export function greeting(c) {
   return r.pick(GREET[c.personality]);
 }
 
-function ensure(c) {
-  const s = game.state;
-  if (!s.contacts[c.id]) s.contacts[c.id] = { name: c.name, district: c.district, job: c.job, personality: c.personality, talks: 0, friendship: 0, firstMetDay: dayIndex(), lastTalkDay: dayIndex(), lastBondDay: -1, knowsYouRap: false, notes: [] };
-  return s.contacts[c.id];
-}
+function ensure(c) { return rel.meet(c); }
 // Friendship can only grow once per in-game day per person, so relationships develop over time.
 function bond(k, amt) {
   if (amt > 0 && k.lastBondDay === dayIndex()) return 0;
@@ -48,6 +46,9 @@ export function options(c) {
   if (!k) o.push({ id: 'intro', text: 'Introduce yourself' });
   else o.push({ id: 'chat', text: 'Catch up' });
   if (!k || !k.knowsYouRap) o.push({ id: 'rap', text: 'Tell them you\'re a rapper' });
+  if (k && rel.attracted(k) && !rel.isRomantic(k) && c.age >= 18) o.push({ id: 'flirt', text: 'Flirt' });
+  if (k && rel.attracted(k) && !rel.isRomantic(k) && k.romance >= 20 && !rel.partner()) o.push({ id: 'askout', text: 'Ask them out' });
+  if (k && rel.isRomantic(k)) o.push({ id: 'sweet', text: 'Tell them you missed them' });
   o.push({ id: 'area', text: 'Ask about this neighborhood' });
   o.push({ id: 'bye', text: 'Goodbye' });
   return o;
@@ -78,6 +79,9 @@ export function respond(c, opt) {
     if (likes > 0.3) { const g = bond(k, 1); return { text: `Oh, everybody's a rapper these days. But hey, good luck with it.`, delta: g }; }
     const g = bond(k, -3); return { text: c.personality === 'grumpy' ? 'Another one. Great.' : `Hm. Not really my thing, ${genre}.`, delta: g };
   }
+  if (opt === 'flirt') { const k = ensure(c); k.talks++; k.lastTalkDay = dayIndex(); const r2 = rel.flirt(k.key); return { text: r2.text, delta: 0 }; }
+  if (opt === 'askout') { const k = ensure(c); const r2 = rel.askOut(k.key); return { text: r2.text, delta: 0 }; }
+  if (opt === 'sweet') { const k = ensure(c); k.lastTalkDay = dayIndex(); const g = bond(k, 2); rel.bump(k, { romance: g ? 3 : 0 }); return { text: g ? 'Aww. I missed you too.' : 'You already said that today, silly.', delta: g }; }
   if (opt === 'area') {
     const city = CITIES[s.cityId];
     return { text: `This is ${city.districts[c.district]}. ${DISTRICT_INFO[c.district].blurb}`, delta: 0 };

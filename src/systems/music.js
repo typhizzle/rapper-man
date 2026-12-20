@@ -15,6 +15,9 @@ import * as lvl from './level.js';
 import * as agents from './agents.js';
 import * as deals from './deals.js';
 import * as ind from '../industry/industry.js';
+import { homeStudioLevel } from './property.js';
+import { hasPerk } from './business.js';
+import { buzzMult } from './socialmedia.js';
 
 export const RELEASE_TYPES = {
   single:  { name: 'Single',  min: 1, max: 1 },
@@ -70,7 +73,9 @@ export function beatOf(x) { return x.beatId ? ensureMusic().beats.find((b) => b.
 
 // ---------- recording ----------
 // Signed to a major or mid-size label: they pay for pro-studio sessions.
-export function sessionFee(studioId) { const d = game.state.deal; return d && d.size !== 'indie' && studioId === 'pro' ? 0 : STUDIOS[studioId].fee; }
+export function sessionFee(studioId) { const d = game.state.deal; if (studioId !== 'home' && hasPerk('studio')) return 0; return d && d.size !== 'indie' && studioId === 'pro' ? 0 : STUDIOS[studioId].fee; }
+// Home recordings sound as good as the gear in the room (vocal booth = block studio, pro studio room = pro).
+export function studioMix(studioId) { if (studioId !== 'home') return STUDIOS[studioId].mix; const l = homeStudioLevel(); return l === 'pro' ? STUDIOS.pro.mix : l === 'block' ? STUDIOS.block.mix : STUDIOS.home.mix; }
 export function canRecord(x, studioId) {
   const s = game.state, st = STUDIOS[studioId];
   if (!st) return 'Unknown studio.';
@@ -89,7 +94,7 @@ export function record(x, studioId, { live = true } = {}) {
   const fee = sessionFee(studioId); if (fee) transact(-fee, `${st.name} session — ${x.title}`);
   advance(st.hours * 60); restore('energy', -15);
   const r = new Rng(`${s.worldSeed}:rec:${x.id}:${c.sessions}`);
-  const mix = Math.max(0.1, Math.min(0.98, st.mix + (c.skill - 0.3) * 0.25 + r.float(-0.06, 0.06) - (live ? 0 : 0.05)));
+  const mix = Math.max(0.1, Math.min(0.98, studioMix(studioId) + (c.skill - 0.3) * 0.25 + r.float(-0.06, 0.06) - (live ? 0 : 0.05)));
   c.sessions++; c.skill = Math.min(1, c.skill + 0.012);
   const ls = lyricState(x), bs = ls.stats;
   x.lyrics = { words: bs.words, bars: bs.filledBars, hasHook: bs.hasHook, fullVerse: bs.fullVerse };
@@ -142,32 +147,40 @@ export function releaseMusic({ type, title, songIds, promo = 0 }) {
 function startRun(x, rel, focus, promo) {
   const s = game.state, c = s.career, q = x.quality;
   const r = new Rng(`${s.worldSeed}:run:${x.id}:${rel.id}`);
-  const reach = 45 + c.fans * 0.32 + c.followers * 0.03;
+  // Reach = your own fans (they mostly re-listen) + people who don't know you yet (outreach).
+  const fanReach0 = c.fans * 0.07 + c.followers * 0.005, outReach0 = 45 + Math.sqrt(c.fans + c.followers) * 0.9;
   // A label multiplies promotion (and spends its own budget); a feature brings the other artist's listeners.
   const labelPromo = s.deal ? s.deal.promo : 1;
   const promoMult = (1 + Math.log10(1 + promo / 20) * 0.8) * labelPromo;
   const featMult = x.feat ? 1 + Math.min(3, Math.log10(1 + x.feat.ml / (c.monthlyListeners + 200))) * 0.5 : 1;
   const qm = 0.12 + 1.75 * q * q;
-  const base = reach * qm * promoMult * featMult * focus * streamFactor(x.genre, s.cityId) * lvl.levelReach(s);
+  // Promotion mostly reaches new people; your fans hear about it anyway.
+  const fanReach = fanReach0 * (1 + (promoMult - 1) * 0.25), outReach = outReach0 * promoMult, reach = fanReach + outReach;
+  const base = reach * qm * featMult * focus * streamFactor(x.genre, s.cityId) * lvl.levelReach(s);
   if (x.feat) ind.addBoost(x.feat.id, 0.2, 6);
   const pFlop = Math.max(0.04, 0.55 - q * 0.65), pViral = 0.008 + 0.09 * q ** 3 + Math.min(0.03, promo / 200000), pHit = q > 0.68 ? 0.04 + (q - 0.68) * 0.8 : 0.008, pSlow = 0.14, pRes = 0.04;
   const roll = r.next(); let traj = 'normal', acc = 0;
   for (const [t, p] of [['flop', pFlop], ['viral', pViral], ['hit', pHit], ['slowburn', pSlow], ['resurgence', pRes]]) { acc += p; if (roll < acc) { traj = t; break; } }
   const critic = Math.round(Math.max(5, Math.min(98, q * 88 + r.float(-12, 12))));
   const fanRec = Math.round(Math.max(5, Math.min(99, q * 82 + (streamFactor(x.genre, s.cityId) - 1) * 40 + r.float(-12, 12))));
-  return { day: rel.day, traj, base: Math.max(3, base), viralDay: r.int(3, 45), viralMag: r.float(8, 60), resDay: r.int(120, 520), resMag: r.float(3, 9),
+  return { day: rel.day, traj, base: Math.max(3, base), fanShare: fanReach / reach, viralDay: r.int(3, 45), viralMag: r.float(8, 60), resDay: r.int(120, 520), resMag: r.float(3, 9),
     day1: 0, week1: 0, month1: 0, total: 0, daily: [], peakDaily: 0, revenue: 0, playlists: [], cert: null, criticRec: critic, fanRec, fansGained: 0 };
 }
+// The song's everyday shape (without spikes).
 function curve(st, d) {
   const normal = (0.2 + 0.8 * Math.exp(-d / 7)) * Math.exp(-d / 180);
   switch (st.traj) {
     case 'flop': return 0.6 * Math.exp(-d / 3) + 0.02 * Math.exp(-d / 60);
     case 'slowburn': return (0.3 + 0.7 * Math.min(1, d / 45)) * (d < 45 ? 1 : Math.exp(-(d - 45) / 150)) * 1.5;
     case 'hit': return (0.4 + 0.6 * Math.exp(-d / 14)) * Math.exp(-d / 365) * 1.8;
-    case 'viral': return normal + (d >= st.viralDay ? st.viralMag * Math.exp(-(d - st.viralDay) / 10) : 0);
-    case 'resurgence': return normal + st.resMag * Math.exp(-Math.abs(d - st.resDay) / 20);
     default: return normal;
   }
+}
+// Viral moments and rediscoveries: new people only, so they scale with your outreach, not your fanbase.
+function spike(st, d) {
+  if (st.traj === 'viral') return d >= st.viralDay ? st.viralMag * Math.exp(-(d - st.viralDay) / 10) : 0;
+  if (st.traj === 'resurgence') return st.resMag * Math.exp(-Math.abs(d - st.resDay) / 20);
+  return 0;
 }
 function priorMonthAvg(x) {
   const prev = game.state.music.songs.filter((q) => q !== x && q.stats && q.stats.xpDone);
@@ -176,15 +189,18 @@ function priorMonthAvg(x) {
 // One game day for every released song.
 export function simulateDay(day = dayIndex()) {
   const s = game.state; if (!s) return null; const c = s.career; ensureMusic(s);
-  let streamsToday = 0, fansToday = 0, money = 0; const news = [];
+  let streamsToday = 0, fansToday = 0, money = 0; const news = []; const nOut = s.music.songs.filter((q) => q.stats).length;
   for (const x of s.music.songs) {
     const st = x.stats; if (!st) continue;
     const d = day - st.day; if (d < 0) continue;
     const r = new Rng(`${s.worldSeed}:day:${x.id}:${day}`);
-    const pl = st.playlists.filter((p) => p.until >= day).reduce((a, p) => a * p.boost, 1);
+    // Playlists add up (not multiply) and reach new listeners, not your existing fans.
+    const pl = Math.min(4, 1 + st.playlists.filter((p) => p.until >= day).reduce((a, p) => a + (p.boost - 1), 0));
     // Existing fans keep listening a little (catalogue), so a fanbase lifts every song.
-    const catalogue = c.fans * 0.004 * x.quality;
-    let n = (st.base * curve(st, d) + catalogue) * pl * r.float(0.82, 1.18) * (0.85 + 0.3 * streamFactor(x.genre, s.cityId) / 1.35);
+    const catalogue = c.fans * 0.03 * x.quality / Math.max(10, nOut);   // your fans' plays are shared across your catalogue
+    const fs = st.fanShare ?? 0.5, mult = r.float(0.82, 1.18) * buzzMult() * (0.85 + 0.3 * streamFactor(x.genre, s.cityId) / 1.35);
+    const cv = st.base * curve(st, d), core = cv * (fs + (1 - fs) * pl), spk = st.base * (1 - fs) * spike(st, d) * pl;
+    let n = (core + spk + catalogue) * mult;
     n = Math.max(0, Math.round(n));
     if (st.traj === 'viral' && d === st.viralDay) news.push(`"${x.title}" is blowing up on social media!`);
     if (st.traj === 'resurgence' && d === st.resDay - 10) news.push(`"${x.title}" is getting a second life — people are rediscovering it.`);
@@ -194,8 +210,11 @@ export function simulateDay(day = dayIndex()) {
     let rev = n * deals.songRate(x);
     if (x.deal && s.deal && s.deal.signedWeek === x.deal.signedWeek && s.deal.labelId === x.deal.labelId) rev = deals.recoup(rev);
     st.revenue += rev; money += rev;
-    const conv = (0.005 + 0.03 * x.quality * x.quality) * (1 - Math.min(0.9, c.fans / 2e8));
-    const f = n * conv; st.fansGained += f; fansToday += f;
+    const conv = (0.008 + 0.016 * x.quality) * Math.max(0.03, 1 - c.fans / 3e8);   // the world only has so many listeners
+    // Only listeners who weren't fans already can become fans (plus a little word of mouth); catalogue
+    // plays are existing fans. Viral spikes and playlists reach new people, so they convert in full.
+    const fresh = (cv * ((1 - fs) * pl + fs * 0.04) + spk) * mult;
+    const f = fresh * conv; st.fansGained += f; fansToday += f;
     const rel = release(x.releaseId); if (rel) { rel.stats.streams += n; if (d === 0) rel.stats.day1 += n; if (d < 7) rel.stats.week1 += n; rel.stats.revenue += rev; }
     recordPlayerStreams(x.genre, n);
     const units = st.total / 150; const cert = CERTS.find(([u]) => units >= u);

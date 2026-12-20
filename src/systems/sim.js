@@ -26,13 +26,13 @@ const EVENTS = [
   { p: 0.015, need: (s) => s.music.releases.length, run: (s, r) => { s.career.followers = Math.max(0, s.career.followers - r.int(3, 30)); return 'Someone started an argument in your comments. You lost a few followers.'; } },
 ];
 
-export function simDays(days, focus, { promoPerDay = 0 } = {}) {
+export function simDays(days, focus, { promoPerDay = 0, fromNow = false } = {}) {
   const s = game.state; music.ensureMusic(s);
   const r = new Rng(`${s.worldSeed}:sim:${dayIndex()}:${focus}`);
   const start = { cash: s.finances.cash, fans: s.career.fans, followers: s.career.followers, streams: s.career.totalStreams, day: dayIndex() };
   const log = []; const toasts = []; const off = bus.on('toast', (t) => toasts.push(t)); game.simming = true;   // the HUD stays quiet; news goes in the summary
   // Start from tomorrow morning so each simmed day is a full day.
-  const toMorning = (24 * 60 - minuteOfDay()) + 8 * 60; advance(toMorning);
+  if (!fromNow) { const toMorning = (24 * 60 - minuteOfDay()) + 8 * 60; advance(toMorning); }
   let recorded = 0, shifts = 0, earned = 0, promoSpent = 0;
   try {
   for (let d = 0; d < days; d++) {
@@ -65,4 +65,20 @@ export function simDays(days, focus, { promoPerDay = 0 } = {}) {
     cash: s.finances.cash - start.cash, fans: c.fans - start.fans, followers: c.followers - start.followers, streams: c.totalStreams - start.streams,
     recorded, shifts, earned, promoSpent, log: [...log, ...toasts].slice(-14),
   };
+}
+
+// Sim day by day until something needs you: a show tonight, a party invite, a baby on the way,
+// an awards ceremony this week, or a deal offer in your inbox. Stops at 8 AM that day (max 60 days).
+export function simToNextEvent(focus = 'rest', opts = {}, check) {
+  const tot = { days: 0, cash: 0, fans: 0, followers: 0, streams: 0, recorded: 0, shifts: 0, earned: 0, promoSpent: 0, log: [] };
+  let why = check && check();
+  if (!why && minuteOfDay() !== 8 * 60) { simDays(0, focus, opts); why = check && check(); }   // jump to tomorrow 8 AM, then check each morning
+  while (!why && tot.days < 60) {
+    const r = simDays(1, focus, { ...opts, fromNow: true });
+    for (const k of ['days', 'cash', 'fans', 'followers', 'streams', 'recorded', 'shifts', 'earned', 'promoSpent']) tot[k] += r[k];
+    tot.log.push(...r.log); tot.to = r.to; tot.focus = focus;
+    why = check && check();
+  }
+  tot.log = tot.log.slice(-14); tot.stopReason = why || 'Nothing came up for 60 days.';
+  return tot;
 }

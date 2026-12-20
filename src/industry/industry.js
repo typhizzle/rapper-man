@@ -59,7 +59,9 @@ export const playerTierIdx = () => P.tierIndexOf(playerLegacy());
 export const playerTierName = () => P.tierName(playerTierIdx());
 function updatePlayerLegacy() {
   const c = game.state.career, sc = playerScore(); let L = c.legacy || 0;
-  L = Math.max(L - P.LEGACY_DECAY[P.tierIndexOf(L)] / 52, Math.min(sc - 2, L + 6 / 52));
+  // Climbs at least 6 points a year, faster when your popularity is far above your tier (catch-up).
+  const gap = sc - 2 - L;
+  L = Math.max(L - P.LEGACY_DECAY[P.tierIndexOf(L)] / 52, Math.min(sc - 2, L + Math.max(6, gap * 0.7) / 52));
   c.legacy = Math.max(0, L);
   if (playerLegacy() >= P.BANDS[1]) c.everUnderground = true;
 }

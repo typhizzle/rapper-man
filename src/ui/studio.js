@@ -7,7 +7,8 @@ import { dayIndex, formatDate } from '../systems/calendar.js';
 import * as music from '../systems/music.js';
 import * as beef from '../systems/beef.js';
 import * as genres from '../systems/genres.js';
-import { simDays, FOCUS } from '../systems/sim.js';
+import { simDays, simToNextEvent, FOCUS } from '../systems/sim.js';
+import { stopReason } from '../systems/agenda.js';
 import { SECTION_TYPES, MIN_WORDS, barStats } from '../music/lyrics.js';
 import { beatPlayer, filePlayer, stopAll, MOODS, STYLES } from '../music/beats.js';
 import { producerRoster, weeklyBeats, freeBeats, customBeat, TIERS as PTIERS } from '../music/producers.js';
@@ -25,7 +26,7 @@ let caps = { writer: null, vocal: null };
 
 // place: 'home' | 'block' | 'pro' | 'phone'
 export function openStudio(place, ctx) {
-  ui = { ...ui, place, theme: ctx.theme, onChange: ctx.onChange || null, view: ui.view === 'edit' && music.song(ui.songId) ? 'edit' : 'songs' };
+  ui = { ...ui, place, theme: ctx.theme, onChange: ctx.onChange || null, view: ctx.view || (ui.view === 'edit' && music.song(ui.songId) ? 'edit' : 'songs') };
   music.ensureMusic(); beef.ensureBeef();
   writerAvailable().then((v) => { caps.writer = v; if (ui.view === 'edit' || ui.view === 'listen') render(); });
   vocalAvailable().then((v) => { caps.vocal = v; if (ui.view === 'edit' || ui.view === 'listen') render(); });
@@ -175,14 +176,14 @@ const VIEWS = {
   },
   sim() {
     return `<p class="hint">Let time pass automatically. Everything keeps running (streams, rent, the industry). Playing days yourself usually goes better, and random things can happen while you sim.</p>
-      <div class="grid2"><label>How long<select id="simDays"><option value="1">1 day</option><option value="7" selected>1 week</option><option value="14">2 weeks</option><option value="30">1 month</option></select></label>
+      <div class="grid2"><label>How long<select id="simDays"><option value="1">1 day</option><option value="7" selected>1 week</option><option value="14">2 weeks</option><option value="30">1 month</option><option value="next">Until the next event</option></select></label>
       <label>Daily promo budget (Promote only)<select id="simPromo"><option value="0">None</option><option value="10">$10</option><option value="40">$40</option><option value="150">$150</option></select></label></div>
       <div class="list">${Object.entries(FOCUS).map(([k, f], i) => `<label class="item check"><input type="radio" name="simFocus" value="${k}" ${i === 0 ? 'checked' : ''}><div><b>${f.name}</b><small>${esc(f.blurb)}${k === 'work' && !game.state.job ? ' (You don\'t have a job right now.)' : ''}</small></div></label>`).join('')}</div>
       <div class="row"><button class="gold" data-action="dosim">Sim</button></div>`;
   },
   simresult() {
     const r = ui.simResult;
-    return `<h3>${r.days} day${r.days > 1 ? 's' : ''} later — ${esc(formatDate())}</h3>
+    return `<h3>${r.days} day${r.days !== 1 ? 's' : ''} later — ${esc(formatDate())}</h3>${r.stopReason ? `<p><b>${esc(r.stopReason)}</b></p>` : ''}
       <div class="stats4"><div><b>${r.cash >= 0 ? '+' : ''}${money(r.cash)}</b><small>cash</small></div><div><b>+${fmt(r.streams)}</b><small>streams</small></div><div><b>${r.fans >= 0 ? '+' : ''}${fmt(r.fans)}</b><small>fans</small></div><div><b>${r.followers >= 0 ? '+' : ''}${fmt(r.followers)}</b><small>followers</small></div></div>
       <p>${r.recorded ? `Recorded ${r.recorded} song(s). ` : ''}${r.shifts ? `Worked ${r.shifts} shift(s), earned ${money(r.earned)}. ` : ''}${r.promoSpent ? `Spent ${money(r.promoSpent)} on promotion.` : ''}</p>
       <div class="feed">${r.log.map((l) => `<div>${esc(l)}</div>`).join('') || '<div>A quiet stretch. Nothing big happened.</div>'}</div>
@@ -290,7 +291,8 @@ async function onAction(act, ds) {
     case 'npcdemo': { const t = beef.npcTrack(ui.trackId); try { await playDemo(t.lyrics, t.beat, { voice: 'rounded' }); } catch (e) { flash(e.message || 'The AI voice couldn\'t play.'); } return; }
     case 'dosim': {
       const days = Number($('simDays').value), focus = (document.querySelector('input[name="simFocus"]:checked') || {}).value || 'rest';
-      ui.simResult = simDays(days, focus, { promoPerDay: Number($('simPromo').value) }); ui.onChange && ui.onChange('time'); return go('simresult');
+      const o = { promoPerDay: Number($('simPromo').value) };
+      ui.simResult = $('simDays').value === 'next' ? simToNextEvent(focus, o, stopReason) : simDays(days, focus, o); ui.onChange && ui.onChange('time'); return go('simresult');
     }
   }
 }

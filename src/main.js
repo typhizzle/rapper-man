@@ -28,6 +28,20 @@ import { openIndustry } from './ui/industryui.js';
 import * as ind from './industry/industry.js';
 import { ensureDeals } from './systems/deals.js';
 import { ensureLevel } from './systems/level.js';
+import * as night from './systems/nightlife.js';
+import * as prop from './systems/property.js';
+import { ensureBiz } from './systems/business.js';
+import { ensureSocialMedia } from './systems/socialmedia.js';
+import { ensureSocial } from './systems/relations.js';
+import { buildVenueInterior } from './world/venues.js';
+import * as life from './ui/lifeui.js';
+import * as stage from './ui/stageui.js';
+import { stageOpen } from './ui/rhythm.js';
+import * as shows from './systems/shows.js';
+import { ensureVideos } from './systems/videos.js';
+import { ensureBattles } from './systems/battles.js';
+import { ensureNpcLife } from './industry/npclife.js';
+import { ensureAwards } from './systems/awards.js';
 import { runRestaurant, runRetail, miniOpen } from './ui/minigames.js';
 import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
@@ -183,12 +197,12 @@ function teardownWorld() {
 function startGame(s) {
   teardownWorld();
   game.state = s;
-  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ind.ensureIndustry(s); ind.startIndustry();
+  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ensureSocial(s); night.ensureNight(s); prop.ensureProps(s); ensureBiz(s); ensureSocialMedia(s); ind.ensureIndustry(s); ensureNpcLife(s); ensureAwards(s); shows.ensureShows(s); ensureVideos(s); ensureBattles(s); ind.startIndustry();
   R.theme = CITIES[s.cityId] || CITIES.houston;
   R.city = createCity(R.theme);
   scene.add(R.city.group);
   // only the player's own home door is usable; hide the others' markers
-  for (const it of R.city.interactables) if (it.target === 'home') { it.mine = it.homes.includes(s.home.type); it.marker.visible = it.mine; }
+  refreshDoors();
   R.peds = new Pedestrians(scene, s.cityId); R.traffic = new Traffic(scene);
   R.player = new PlayerController(buildAvatar(s.player.appearance)); scene.add(R.player.avatar);
   applyQuality();
@@ -199,8 +213,18 @@ function startGame(s) {
   R.mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing');
   resize(); startAutosave();
 }
+// Which home doors are yours in this city: the starting-home door if you rent one here, and the
+// door of any place you bought (or rent) here.
+function refreshDoors() {
+  const s = game.state, here = (s.home.cityId || s.cityId) === s.cityId;
+  for (const it of R.city.interactables) {
+    if (it.target === 'home') { it.mine = here && it.homes.includes(s.home.type); if (it.marker) it.marker.visible = it.mine; }
+    if (it.target === 'prop') { it.owned = prop.ensureProps(s).find((p) => p.type === it.prop && p.cityId === s.cityId) || null; it.mine = here && s.home.type === it.prop; it.label = it.mine ? 'Go home' : it.owned ? 'Your place' : `${prop.PROPS[it.prop].name} (for sale)`; if (it.marker) it.marker.visible = !!(it.mine || it.owned); }
+  }
+}
+function homeDoorIt() { return R.city.interactables.find((i) => (i.target === 'home' || i.target === 'prop') && i.mine); }
 function swapPlayerAvatar() { const a = buildAvatar(game.state.player.appearance); R.player.setAvatar(a); }
-function homeDoor() { const d = R.city.interactables.find((i) => i.target === 'home' && i.mine); return { x: d.x, z: d.z, ry: d.ry }; }
+function homeDoor() { const d = homeDoorIt() || R.city.interactables.find((i) => i.target === 'hotel') || R.city.interactables[0]; return { x: d.x, z: d.z, ry: d.ry }; }
 function storeDoor(id) { return R.city.interactables.find((i) => i.target === 'store' && i.storeId === id); }
 
 function useCity() {
@@ -213,7 +237,7 @@ function enterInterior(kind, fromLoad = false) {
   if (!fromLoad && R.world === R.city) s.player.cityPos = { x: R.player.pos.x, z: R.player.pos.z };
   if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear(); closeDialog(); R.talking = null;
   scene.remove(R.city.group);
-  const it = kind === 'home' ? buildHomeInterior(s.home.type, !!s.home.gear) : buildStoreInterior(kind.split(':')[1]);
+  const it = buildInteriorFor(kind);
   it.group.position.set(0, 0, 0); scene.add(it.group);
   const [W, D, H] = it.size;
   R.interior = it; R.interiorKind = kind;
@@ -222,12 +246,28 @@ function enterInterior(kind, fromLoad = false) {
   scene.fog.near = 400; scene.fog.far = 900; sky.visible = false;
   s.player.location = 'interior:' + kind;
   R.player.place(it.spawn.x, 0, it.spawn.z, it.spawn.ry);
-  R.cam.dist = 6; R.cam.pitch = 0.55; R.cam.snap(R.player.pos, it.spawn.ry + Math.PI);
+  R.cam.dist = Math.min(10, 4.5 + W / 5); R.cam.pitch = 0.6; R.cam.snap(R.player.pos, it.spawn.ry + Math.PI);
+}
+function buildInteriorFor(kind) {
+  const s = game.state, [k, arg] = kind.split(':');
+  if (k === 'home') {
+    const info = prop.homeInfo(s);
+    if (prop.PROPS[s.home.type]) return buildHomeInterior(s.home.type, !!s.home.gear, { name: info.name, furniture: info.p ? info.p.furniture : [] });
+    return buildHomeInterior(s.home.type, !!s.home.gear);
+  }
+  if (k === 'own') { const p = prop.prop(arg); return buildHomeInterior(p.type, false, { name: prop.PROPS[p.type].name, furniture: p.furniture }); }
+  if (k === 'venue') {
+    const crowd = night.crowd(arg, s.cityId);
+    if (arg === 'stripclub') crowd.dancers = crowd.people.filter((c) => c.gender === 'female').slice(0, 2).map((c) => c.appearance);
+    const v = buildVenueInterior(arg, crowd); v.name = R.city.interactables.find((i) => i.venue === arg)?.name || night.VENUES[arg].name; return v;
+  }
+  return buildStoreInterior(arg);
 }
 function exitInterior() {
-  const s = game.state, kind = R.interiorKind;
+  const s = game.state, kind = R.interiorKind, [k, arg] = kind.split(':');
+  if (k === 'venue') { night.ensureNight(s).venue = null; R.dancing = 0; }
   useCity();
-  const door = kind === 'home' ? R.city.interactables.find((i) => i.target === 'home' && i.mine) : storeDoor(kind.split(':')[1]);
+  const door = k === 'home' ? homeDoorIt() : k === 'own' ? R.city.interactables.find((i) => i.target === 'prop' && i.prop === prop.prop(arg)?.type) : k === 'venue' ? R.city.interactables.find((i) => i.target === 'venue' && i.venue === arg) : storeDoor(arg);
   const p = door ? { x: door.x + Math.sin(door.ry) * 0.6, z: door.z + Math.cos(door.ry) * 0.6 } : (s.player.cityPos || homeDoor());
   const ry = door ? door.ry : 0;
   R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, ry + Math.PI);
@@ -239,13 +279,18 @@ function findFocus() {
   if (R.interior) {
     let best = null, bd = 1.5;
     for (const p of R.interior.points) { const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = p; } }
-    return best ? { type: 'point', p: best, label: best.label } : null;
+    if (best) return { type: 'point', p: best, label: best.label };
+    let who = null, wd = 1.8;
+    for (const o of R.interior.people || []) { const d = Math.hypot(o.x - px, o.z - pz); if (d < wd) { wd = d; who = o; } }
+    if (who) return { type: 'person', o: who, label: who.celeb ? `Approach ${who.c.name}` : talk.contactOf(who.c) ? `Talk to ${who.c.firstName}` : 'Talk to this person' };
+    return null;
   }
   const task = game.state.job && game.state.job.task;
   if (task && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
   let best = null, bd = 2;
   for (const it of R.city.interactables) {
     if (it.target === 'home' && !it.mine) continue;
+    if (it.target === 'venue' && it.venue === 'celebparty' && !night.invitedTonight()) continue;
     const d = Math.hypot(it.x - px, it.z - pz); if (d < bd) { bd = d; best = it; }
   }
   if (best) return { type: 'city', it: best, label: best.label };
@@ -256,6 +301,7 @@ function findFocus() {
 function interact(f) {
   if (!f) return;
   if (f.type === 'ped') return startTalk(f.ped);
+  if (f.type === 'person') { if (f.o.celeb) return life.startCelebTalk(f.o, () => saveNow('talk')); f.o.talking = true; return startTalk({ c: f.o.c, x: f.o.x, z: f.o.z, o: f.o }); }
   if (f.type === 'drop') return deliverDrop();
   if (f.type === 'city') {
     const it = f.it;
@@ -264,6 +310,13 @@ function interact(f) {
     if (it.kind === 'taxi') return openMap(true);
     if (it.kind === 'door' && it.target === 'work') return openJob(it.job);
     if (it.kind === 'door' && it.target === 'studio') return music_(it.studio);
+    if (it.kind === 'door' && it.target === 'venue') return enterVenue(it.venue);
+    if (it.kind === 'door' && it.target === 'realty') return life.openRealtor();
+    if (it.kind === 'door' && it.target === 'stage') { const b = shows.tonight(); if (b && b.cityId === game.state.cityId && shows.isShowTime(b)) return stage.performShow(b); if (b && b.cityId === game.state.cityId) return toast(`Your show here starts at 9 PM. Come back after 8 PM.`, 3500); return stage.openShows('book'); }
+    if (it.kind === 'door' && it.target === 'battle') { const h = cal.hour(cal.totalMinutes()); if (h < 19 && h >= 3) return toast('Battle night starts at 7 PM.'); return stage.openBattles(); }
+    if (it.kind === 'door' && it.target === 'hotel') return life.openHotel();
+    if (it.kind === 'door' && it.target === 'furniture') return life.openFurnitureShop();
+    if (it.kind === 'door' && it.target === 'prop') { if (it.mine) return enterInterior('home'); if (it.owned) return enterInterior('own:' + it.owned.id); return life.openRealtor(); }
   }
   if (f.type === 'point') {
     const k = f.p.kind;
@@ -273,13 +326,48 @@ function interact(f) {
     if (k === 'fridge') return openInventory();
     if (k === 'shop') return openShop();
     if (k === 'homestudio') return music_('home');
+    if (k === 'dance') { R.dancing = 10; toast('You hit the dance floor.'); return; }
+    if (k === 'relax') { restore('energy', 8); cal.advance(45); toast('You take it easy for a bit. +energy'); return; }
+    if (['bar', 'dj', 'vip', 'rain', 'table'].includes(k)) return life.openVenuePoint(k);
   }
 }
+function showReminder() {
+  const b = shows.tonight(); if (!b || R.remindedShow === b.id || !shows.isShowTime(b)) return;
+  R.remindedShow = b.id;
+  toast(b.tourId ? `Show time! Open your phone → Shows to perform tonight's tour stop.` : b.cityId === game.state.cityId ? `Your show at ${shows.venue(b.venue).name} is at 9 PM. Head to the stage (★ on the map).` : `You have a show tonight in another city! Travel there or sim it from your phone.`, 6000);
+}
+function enterVenue(kind) {
+  const r = night.enter(kind);
+  if (!r.ok) { toast(r.msg, 3500); return; }
+  if (r.msg) toast(r.msg, 3000);
+  enterInterior('venue:' + kind);
+}
+function travelTo(cityId, hours, first) {
+  const s = game.state;
+  closePanel(); cal.advance(Math.round((hours + 2) * 60)); restore('energy', first ? 5 : -15);
+  s.cityId = cityId; s.stats.flights = (s.stats.flights || 0) + 1;
+  s.player.location = 'city';
+  const t = TAXI_STANDS.downtown, c = blockCenter(t[0], t[1]); s.player.pos = { x: c.x + CURB, y: 0, z: c.z + CURB };
+  saveNow('travel'); startGame(s);
+  toast(`Welcome to ${CITIES[cityId].name}. ${(s.home.cityId || cityId) !== cityId ? 'Your home is in another city: use a hotel or buy a place here.' : ''}`, 5000);
+}
+function homeChanged() {
+  refreshDoors();
+  if (R.interiorKind === 'home' && (game.state.home.cityId || game.state.cityId) !== game.state.cityId) return exitInterior();
+  if (R.interiorKind === 'home') { const p = { x: R.player.pos.x, z: R.player.pos.z }; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, R.player.rotY); }
+}
+function sleepHere() {
+  const slept = cal.skipTo(8); restore('energy', 100); R.lowEnergyWarned = false; saveNow('sleep');
+  toast(`You slept ${Math.round(slept / 60)} hours. ${cal.formatDate()}, 8:00 AM.`, 4000);
+}
+stage.initStage({ save: () => saveNow('stage') });
+life.initLife({ travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry() });
+
 // Music screens. Buying home gear rebuilds the room so the gear appears.
 // Pressing N opens the music screens for wherever you are (home setup if you're home with gear, else phone).
 function atStudio() { return R.interiorKind === 'home' && music.hasGear() ? 'home' : 'phone'; }
-function music_(place) {
-  openStudio(place, { theme: R.theme, onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') { const p = { x: R.player.pos.x, z: R.player.pos.z }, ry = R.player.rotY; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, ry); } } });
+function music_(place, view) {
+  openStudio(place, { view, theme: R.theme, onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') { const p = { x: R.player.pos.x, z: R.player.pos.z }, ry = R.player.rotY; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, ry); } } });
 }
 function sleep() {
   const s = game.state, h = cal.hour(cal.totalMinutes());
@@ -457,17 +545,19 @@ function openMenu(view = 'main') {
       <div class="list">
         <div class="item"><div><b>Career</b><small>${esc(music.careerTier())} · ${s.music.songs.length} songs · ${s.music.releases.length} releases · ${Math.round(s.career.fans).toLocaleString('en-US')} fans · ${s.career.monthlyListeners.toLocaleString('en-US')} monthly listeners · Rapper Level ${s.career.level || 1} · world rank ${ind.playerRanks().world ? '#' + ind.playerRanks().world.toLocaleString('en-US') : 'counting…'}</small></div><button data-action="industry">Industry</button><button data-action="music">Music</button></div>
         <div class="item"><div><b>Day job</b><small>${s.job ? `${esc(jobs.JOBS[s.job.id].title)} at ${esc(R.theme.work[s.job.id])} · ${s.job.shifts} shifts · ${money(s.job.earned)} earned` : 'None. Workplaces are blue J markers on the map.'}</small></div></div>
-        <div class="item"><div><b>Home</b><small>${esc(HOMES[s.home.type].name)} · rent ${money(HOMES[s.home.type].rentWeekly)}/week, charged Mondays</small></div></div>
+        <div class="item"><div><b>Home</b><small>${esc(prop.homeInfo(s).name)}${prop.homeInfo(s).rentWeekly ? ` · rent ${money(prop.homeInfo(s).rentWeekly)}/week, charged Mondays` : ' · owned'}</small></div><button data-action="phone" data-app="homes">Homes</button></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
       </div>
       <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div>`,
     people: `<h2>People you've met</h2><div class="list">${Object.values(s.contacts).sort((a, b) => b.friendship - a.friendship).map((k) => `<div class="item"><div><b>${esc(k.name)}</b><small>${esc(talk.relationshipLabel(k.friendship))} · friendship ${k.friendship} · ${esc(k.job)} · ${esc(R.theme.districts[k.district] || k.district)} · talked ${k.talks}×${k.knowsYouRap ? ' · knows you rap' : ''}</small></div></div>`).join('') || '<p>Nobody yet. Walk up to people and press E to talk.</p>'}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
-    money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth ${money(s.finances.cash)} (no assets yet) · Rent ${money(HOMES[s.home.type].rentWeekly)}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
+    money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth <b>${money(life.netWorth().total)}</b> (property equity ${money(life.netWorth().property)}, businesses ${money(life.netWorth().business)}) · Bills about ${money(life.weeklyBills())}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     settings: `<h2>Settings</h2><div class="list">
       <div class="item"><div><b>Graphics quality</b><small>Now: ${R.quality}${s.settings.quality === 'auto' ? ' (auto)' : ''}</small></div><div class="chips">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-action="q" data-q="${q}" class="${s.settings.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
+      <div class="item"><div><b>Concert rhythm game: easy mode</b><small>Any button hits any lane; only timing matters.</small></div><button data-action="rEasy">${s.settings.rhythmEasy ? 'On' : 'Off'}</button></div>
+      <div class="item"><div><b>Rhythm game difficulty</b><small>How many notes come at you</small></div><div class="chips">${['easy', 'normal', 'hard'].map((q) => `<button data-action="rDiff" data-q="${q}" class="${(s.settings.rhythmDiff || 'normal') === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
       <div class="item"><div><b>Invert camera up/down</b></div><button data-action="inv">${s.settings.invertY ? 'On' : 'Off'}</button></div>
       <div class="item"><div><b>Camera sensitivity</b><small>${s.settings.sensitivity.toFixed(1)}×</small></div><div class="chips"><button data-action="sens" data-d="-0.2">−</button><button data-action="sens" data-d="0.2">+</button></div></div>
-      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, M map, N music, K industry, I bag, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
+      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, M map, N music, K industry, I bag, P phone, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y phone, LB bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
       <div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     backup: `<h2>Save backup</h2><p>Your game already autosaves every second on this device (two copies), plus a private cloud copy when available. A backup lets you move your save to another device.</p>
       <textarea id="bk" readonly>${esc(exportSaveText())}</textarea>
@@ -477,7 +567,10 @@ function openMenu(view = 'main') {
     if (act === 'v') return openMenu(ds.v);
     if (act === 'music') return music_(atStudio());
     if (act === 'industry') return openIndustry();
+    if (act === 'phone') return life.openPhone(ds.app);
     if (act === 'q') { s.settings.quality = ds.q; applyQuality(); return openMenu('settings'); }
+    if (act === 'rEasy') { s.settings.rhythmEasy = !s.settings.rhythmEasy; return openMenu('settings'); }
+    if (act === 'rDiff') { s.settings.rhythmDiff = ds.q; return openMenu('settings'); }
     if (act === 'inv') { s.settings.invertY = !s.settings.invertY; applyQuality(); return openMenu('settings'); }
     if (act === 'sens') { s.settings.sensitivity = Math.max(0.4, Math.min(2.4, s.settings.sensitivity + Number(ds.d))); applyQuality(); return openMenu('settings'); }
     if (act === 'copy') { try { await navigator.clipboard.writeText(exportSaveText()); $('bkMsg').textContent = 'Copied. Paste it somewhere safe.'; } catch { $('bk').select(); $('bkMsg').textContent = 'Copy was blocked — select the text above and copy it manually.'; } return; }
@@ -537,7 +630,8 @@ function frame() {
     renderer.render(cScene, camera); endFrame(); return;
   }
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
-  const s = game.state, modal = panelOpen() || miniOpen(), talking = dialogOpen();
+  if (stageOpen()) { endFrame(); return; }   // the rhythm game covers the screen: don't draw the city behind it
+  const s = game.state, modal = panelOpen() || miniOpen() || stageOpen(), talking = dialogOpen();
   if (!modal) cal.tick(clockDt);
   // one-shot actions
   if (miniOpen()) { input.pressed.clear(); }
@@ -547,7 +641,8 @@ function frame() {
     else if (consume('inventory')) openInventory();
     else if (consume('music')) music_(atStudio());
     else if (consume('industry')) openIndustry();
-  } else if (modal && (consume('map') || consume('inventory') || consume('music') || consume('industry'))) closePanel();
+    else if (consume('phone')) life.openPhone();
+  } else if (modal && (consume('map') || consume('inventory') || consume('music') || consume('industry') || consume('phone'))) closePanel();
   const frozen = modal || talking;
   const world = R.world;
   const wrapped = { resolve: (x, z, r) => { let q = world.resolve(x, z, r); if (!R.interior) { q = R.peds.push(q.x, q.z, r); q = R.traffic.push(q.x, q.z, r); q = world.resolve(q.x, q.z, r); } return q; }, groundY: world.groundY };
@@ -555,9 +650,14 @@ function frame() {
   s.stats.metersWalked += moved;
   s.player.rotY = R.player.rotY;
   if (!R.interior) s.player.pos = { x: R.player.pos.x, y: R.player.pos.y, z: R.player.pos.z };
-  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 8 } : {});
+  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 11 } : {});
   if (!R.interior) { R.peds.update(dt, R.player.pos, R.talking); R.traffic.update(dt, R.player.pos.x, R.player.pos.z); }
-  if (R.talking && Math.hypot(R.talking.x - R.player.pos.x, R.talking.z - R.player.pos.z) > 4) { closeDialog(); R.talking = null; }
+  else if (R.interior.update) R.interior.update(dt);
+  if (R.dancing > 0) {
+    if (moved > 0.02 || frozen) R.dancing = 0;
+    else { R.dancing -= dt; R.player.avatar.userData.dance(dt, 1, 1, 0); night.danceTick(dt); if (R.dancing <= 0) toast(`Vibe ${Math.round(night.ensureNight().vibe)}/100. Press E on the floor to keep dancing.`); }
+  }
+  if (R.talking && Math.hypot(R.talking.x - R.player.pos.x, R.talking.z - R.player.pos.z) > 4) { closeDialog(); if (R.talking.o) R.talking.o.talking = false; R.talking = null; }
   // interaction focus
   R.focus = frozen ? null : findFocus();
   setPrompt(R.focus ? R.focus.label : null);
@@ -565,12 +665,20 @@ function frame() {
   // markers pulse
   if (!R.interior) { const t = performance.now() / 600; for (const it of R.city.interactables) if (it.marker) it.marker.scale.setScalar(1 + Math.sin(t) * 0.08); }
   updateDelivery(dt, modal);
+  showReminder();
   updateLighting();
   const where = R.interior ? `${R.interior.name} · ${R.theme.name}` : `${R.theme.districts[R.city.districtAt(R.player.pos.x, R.player.pos.z)]} · ${R.theme.name}`;
   updateHud(where);
   $('minimap').classList.toggle('hidden', !!R.interior);
   if (!R.interior) {
     const dots = R.city.interactables.filter((i) => (i.target === 'home' && i.mine) || i.target === 'store').map((i) => ({ x: i.x, z: i.z, color: i.target === 'home' ? '#ffd23f' : '#e8322b', r: 9, edge: i.target === 'home', label: i.target === 'home' ? 'H' : '' }));
+    for (const i of R.city.interactables) {
+      if (i.target === 'prop' && (i.mine || i.owned)) dots.push({ x: i.x, z: i.z, color: '#ffd23f', r: 9, label: i.mine ? 'H' : 'P', edge: i.mine });
+      if (i.target === 'venue' && (i.venue !== 'celebparty' || night.invitedTonight())) dots.push({ x: i.x, z: i.z, color: '#ff3fa4', r: 7, label: '♪' });
+      if (i.target === 'stage') dots.push({ x: i.x, z: i.z, color: '#ffd23f', r: 8, label: '★', edge: !!shows.tonight() });
+      if (i.target === 'battle') dots.push({ x: i.x, z: i.z, color: '#ff4a4a', r: 7, label: 'B' });
+      if (i.target === 'realty' || i.target === 'hotel' || i.target === 'furniture') dots.push({ x: i.x, z: i.z, color: '#2ad17a', r: 6, label: { realty: '$', hotel: 'Z', furniture: 'F' }[i.target] });
+    }
     for (const i of R.city.interactables) if (i.target === 'work') dots.push({ x: i.x, z: i.z, color: '#3a7bd5', r: 8, label: 'J', edge: !!(s.job && s.job.id === i.job) });
     if (s.job && s.job.task) dots.push({ x: s.job.task.x, z: s.job.task.z, color: '#f2a20c', r: 10, label: 'D', edge: true });
     for (const p of R.peds.list) dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
@@ -590,7 +698,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, saveNow, cal, input, jobs, ind, music }; // test hook
+  window.__rm = { R, game, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();

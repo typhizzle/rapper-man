@@ -188,7 +188,7 @@ export function buildAvatar(a, { shadows = true } = {}) {
 
   let phase = 0, t = 0;
   root.userData.animate = (dt, speed) => {
-    t += dt;
+    t += dt; root.rotation.z = 0;
     const moving = speed > 0.2, run = speed > 4;
     phase += dt * (moving ? 3 + speed * 1.15 : 0);
     const amp = moving ? Math.min(0.9, 0.35 + speed * 0.1) : 0;
@@ -204,6 +204,19 @@ export function buildAvatar(a, { shadows = true } = {}) {
     chest.rotation.y = moving ? Math.sin(phase) * 0.1 * amp : Math.sin(t * 0.7) * 0.02;
     body.rotation.x = run ? 0.12 : 0;
     head.rotation.y = moving ? 0 : Math.sin(t * 0.4) * 0.12;
+  };
+  // Dancing: a few styles (bounce, two-step, arms up, sway). seed varies timing so a crowd isn't in lockstep.
+  root.userData.dance = (dt, style = 0, energy = 1, seed = 0) => {
+    t += dt; const k = (t + seed) * (2.1 + (style % 2) * 0.5), e = Math.min(1.4, energy);
+    const bounce = Math.abs(Math.sin(k * Math.PI)) * 0.09 * e;
+    body.position.y = bounce; body.rotation.x = 0.05;
+    chest.rotation.y = Math.sin(k * Math.PI * 0.5) * 0.35 * e; head.rotation.y = Math.sin(k * Math.PI * 0.5 + 0.6) * 0.2;
+    const step = Math.sin(k * Math.PI) * 0.35 * e;
+    legs[0].rotation.x = style === 1 ? step : 0.05; legs[1].rotation.x = style === 1 ? -step : -0.05;
+    legs[0].userData.K.rotation.x = 0.15 + bounce * 3; legs[1].userData.K.rotation.x = 0.15 + bounce * 3;
+    if (style === 2) { arms[0].rotation.x = -2.6 + Math.sin(k * Math.PI) * 0.3; arms[1].rotation.x = -2.6 - Math.sin(k * Math.PI) * 0.3; arms[0].rotation.z = -0.3; arms[1].rotation.z = 0.3; arms[0].userData.E.rotation.x = -0.3; arms[1].userData.E.rotation.x = -0.3; }
+    else { arms[0].rotation.x = -0.5 + Math.sin(k * Math.PI) * 0.6 * e; arms[1].rotation.x = -0.5 - Math.sin(k * Math.PI) * 0.6 * e; arms[0].rotation.z = -0.25; arms[1].rotation.z = 0.25; arms[0].userData.E.rotation.x = -1.3; arms[1].userData.E.rotation.x = -1.3; }
+    if (style === 3) { root.rotation.z = Math.sin(k * Math.PI * 0.5) * 0.06; } else root.rotation.z = 0;
   };
   root.userData.animate(0, 0);
   return root;

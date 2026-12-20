@@ -1,7 +1,7 @@
 // Money: cash, a ledger of every transaction, weekly rent tied to the player's home.
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
-import { HOMES } from '../data/housing.js';
+import { homeInfo } from './property.js';
 import { dayIndex } from './calendar.js';
 
 export function cash() { return game.state.finances.cash; }
@@ -18,7 +18,7 @@ export function money(n) { const neg = n < 0; return (neg ? '-$' : '$') + Math.a
 
 // Rent is charged every Monday. If the player can't pay, it becomes debt (cash goes negative).
 bus.on('newWeek', ({ week }) => {
-  const s = game.state; const home = HOMES[s.home.type]; if (!home) return;
+  const s = game.state; const home = homeInfo(s); if (!home || !home.rentWeekly) return;
   transact(-home.rentWeekly, `Rent — ${home.name} (week ${week})`);
   s.finances.rentPaidThroughWeek = week;
   bus.emit('toast', s.finances.cash < 0 ? `Rent ${money(home.rentWeekly)} charged — you're in debt` : `Rent ${money(home.rentWeekly)} paid`);
