@@ -170,6 +170,7 @@ const VIEWS = {
     const list = genres.ranking(game.state.cityId), ev = genres.ensureGenres().events.slice(-6).reverse();
     return `<p class="hint">Genre popularity changes every week. Hits in a genre push it up, including yours. ${esc(ui.theme.name)} has its own taste, shown on the right.</p>
       <table class="gt"><tr><th>#</th><th>Genre</th><th>Popularity</th><th>World</th><th>${esc(ui.theme.name)}</th><th>Trend</th></tr>${list.map((g) => `<tr${g.id === game.state.player.genre ? ' class="me"' : ''}><td>${g.rank}</td><td>${esc(g.name)}</td><td>${g.level}</td><td>${g.world.toFixed(1)}</td><td>${g.region.toFixed(1)}</td><td>${g.momentum > 0.4 ? '▲' : g.momentum < -0.4 ? '▼' : '–'}</td></tr>`).join('')}</table>
+      ${genres.subgenres().length ? `<h3>New subgenres</h3><div class="list">${genres.subgenres().map((x) => `<div class="item"><div><b>${esc(x.name)}</b><small>${esc(x.parents.map(music.genreName).join(' + '))} · since week ${x.week + 1}${x.pioneer ? ` · pioneered by ${esc(x.pioneer)}` : ''}</small></div><b>${x.pop.toFixed(0)}</b></div>`).join('')}</div>` : '<p class="muted">No new subgenres yet. They only emerge when two sounds surge together, or when an artist\'s blend of two genres becomes a movement.</p>'}
       ${ev.length ? `<h3>Genre news</h3><div class="feed">${ev.map((e) => `<div>Week ${e.week}: ${esc(e.text)}</div>`).join('')}</div>` : ''}`;
   },
   sim() {

@@ -371,6 +371,10 @@ export function chartCandidates(w = week()) {
 }
 function updateCharts(w) {
   const i = I(), cands = chartCandidates(w);
+  // What NPC rappers are actually getting played moves rap-genre popularity (genres.js).
+  const byGenre = {}, W = world();
+  for (const c of cands) if (!c.player && c.g === 'rap') { const g = P.genreOf(W, c.id); byGenre[g] = (byGenre[g] || 0) + c.s; for (const x of P.secondaryGenres(W, c.id)) if (P.isRapGenre(x)) byGenre[x] = (byGenre[x] || 0) + c.s * 0.3; }
+  bus.emit('npcGenreStreams', { week: w, byGenre });
   for (const [cid] of CHARTS) {
     const pool = cid === 'global' ? cands : cid === 'us' ? cands : cands.filter((c) => c.g === cid);
     const val = (c) => (cid === 'us' ? c.us : c.s);
@@ -520,5 +524,6 @@ export function playerPlace(kind) {
 // ---------- lifecycle ----------
 export const isFollowed = (id) => I().followed.includes(id);
 export function toggleFollow(id) { const f = I().followed, k = f.indexOf(id); if (k >= 0) f.splice(k, 1); else { f.push(id); if (f.length > 300) f.shift(); C.detailedSet?.add(id); if (!C.detailed.includes(id)) C.detailed.push(id); } return k < 0; }
+bus.on('industryNews', ({ text, ids, kind }) => { if (game.state?.industry) news(text, ids || [], kind || 'trend'); });
 export function startIndustry() { ensureIndustry(); world(); rebuildDetailed(); requestScan(); }
 bus.on('newWeek', weekly);
