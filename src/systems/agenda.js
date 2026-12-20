@@ -17,6 +17,7 @@ export function items() {
   for (const b of shows.upcoming()) out.push({ day: b.day, kind: 'show', text: `${shows.venue(b.venue).name} in ${CITIES[b.cityId].name}, 9 PM${b.tourId ? ' (tour)' : ''}` });
   for (const i of night.ensureNight(s).invites) if (!i.used && i.day >= d) out.push({ day: i.day, kind: 'party', text: `Celebrity party hosted by ${i.host || 'someone big'} (luxury district)` });
   if (s.family?.pregnancy) out.push({ day: s.family.pregnancy.dueDay, kind: 'baby', text: 'Baby due' });
+  if (s.family?.plannedWedding) out.push({ day: s.family.plannedWedding.day, kind: 'wedding', text: 'Your wedding' });
   const c = ceremonyDay(); if (c != null) out.push({ day: c, kind: 'awards', text: 'Awards ceremony (results)' });
   return out.sort((a, b) => a.day - b.day);
 }
@@ -25,7 +26,8 @@ export function stopReason() {
   const s = game.state, d = dayIndex();
   const sh = shows.tonight(); if (sh) return `You have a show tonight: ${shows.venue(sh.venue).name} in ${CITIES[sh.cityId].name}.`;
   const inv = night.invitedTonight(); if (inv) return `You're invited to a celebrity party tonight.`;
-  if (s.family?.pregnancy && s.family.pregnancy.dueDay - d <= 1) return 'Your baby is due any day now.';
+  if (s.family?.bornToday && s.family.bornToday.day === d && !s.family.bornToday.seen) { s.family.bornToday.seen = true; return `Your baby ${s.family.bornToday.name} was born today!`; }
+  if (s.family?.plannedWedding && s.family.plannedWedding.day === d) return 'Today is your wedding day. Open the Family app to go.';
   const a = ensureAwards(s); if (a.lastCeremony && !a.lastCeremony.seen) { a.lastCeremony.seen = true; return `The ${a.lastCeremony.year} Awards just happened. Check the results.`; }
   return '';
 }

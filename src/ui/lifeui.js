@@ -4,6 +4,7 @@
 import { game } from '../core/state.js';
 import * as cal from '../systems/calendar.js';
 import { money, transact, spend } from '../systems/economy.js';
+import * as cars from './carsui.js';
 import { restore } from '../systems/needs.js';
 import { CITIES } from '../data/cities.js';
 import * as rel from '../systems/relations.js';
@@ -37,11 +38,11 @@ export function netWorth() {
 const APPS = [
   ['contacts', 'Contacts', '👥'], ['clout', 'Clout', '📣'], ['calendar', 'Calendar', '📅'], ['bank', 'Bank', '💵'],
   ['homes', 'Homes', '🏠'], ['biz', 'Business', '🏪'], ['travel', 'Travel', '✈️'], ['family', 'Family', '👶'],
-  ['shows', 'Shows', '🎤'], ['videos', 'Videos', '🎬'], ['awards', 'Awards', '🏆'],
+  ['garage', 'Garage', '🚗'], ['shows', 'Shows', '🎤'], ['videos', 'Videos', '🎬'], ['awards', 'Awards', '🏆'],
 ];
 export function openPhone(app = 'home', arg) {
   const s = game.state; rel.ensureSocial(s);
-  const views = { home: phoneHome, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family };
+  const views = { home: phoneHome, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family, wedplan, wedding, garage: () => cars.garageView() };
   const v = (views[app] || phoneHome)(arg);
   openPanel(`<div class="phone">${v.html}</div>`, (act, ds, el) => {
     if (act === 'app' && ds.app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
@@ -84,7 +85,7 @@ function contactView(key) {
     const r2 = [];
     if (st === 'dating') r2.push(act('official', 'Make it official'));
     if (st === 'partner') r2.push(...rel.RINGS.map((x) => act('propose', `Propose: ${x.name} (${money(x.cost)})`, `data-ring="${x.id}"`)));
-    if (st === 'engaged') r2.push(...rel.WEDDINGS.map((w) => act('wed', `${w.name} (${money(w.cost)})`, `data-kind="${w.id}"`)), `<label class="chk"><input type="checkbox" id="prenup"> Prenup</label>`);
+    if (st === 'engaged') r2.push(s.family.plannedWedding ? `<button data-action="app" data-app="family">Wedding planned: ${esc(cal.formatDate(s.family.plannedWedding.day * 1440))}</button>` : `<button class="gold" data-action="app" data-app="wedplan" data-arg="${esc(key)}">Plan the wedding</button>`, act('wed', `Courthouse today (${money(500)})`, 'data-kind="courthouse"'), `<label class="chk"><input type="checkbox" id="prenup"> Prenup</label>`);
     if (['partner', 'engaged', 'married'].includes(st)) r2.push(act('baby', 'Try for a baby'));
     r2.push(st === 'married' ? act('divorce', `Divorce (about ${money(rel.divorceCost(k))})`) : act('breakup', 'Break up'));
     rows.push(`<div class="row">${r2.join('')}</div>`);
@@ -114,13 +115,45 @@ function contactView(key) {
     },
   };
 }
+const dayStr = (d) => cal.formatDate(d * 1440);
+function wedplan(key) {
+  const s = game.state, k = rel.contact(key); if (!k || k.status !== 'engaged') return family();
+  const guests = Object.values(s.contacts).filter((c) => c.key !== key && c.friendship >= 15 && !rel.isRomantic(c));
+  const d0 = cal.dayIndex(), dates = []; for (let n = 3; n <= 365; n += n < 30 ? 1 : 7) dates.push(d0 + n);
+  return { html: `<h2>💍 Plan your wedding</h2><p class="muted">With <b>${esc(k.name)}</b>. You pay when you book. Be there on the day: the ceremony starts when you open the Family app or your calendar that day. Miss it and ${esc(k.name.split(' ')[0])} gets left at the altar.</p>
+    <div class="row tight"><label>Kind <select id="wKind">${rel.WEDDINGS.map((w) => `<option value="${w.id}">${esc(w.name)} — ${money(w.cost)} (plan ${rel.WEDDING_LEAD[w.id]}+ days)</option>`).join('')}</select></label>
+      <label>Date <select id="wDay">${dates.map((d) => `<option value="${d}">${esc(dayStr(d))}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" id="wPrenup"> Prenup</label></div>
+    <h3>Guest list</h3><p class="muted">Guests cost extra per head at bigger weddings. Friends you invite get closer; famous guests bring attention.</p>
+    <div class="row tight">${guests.map((c) => `<label class="chk"><input type="checkbox" class="wGuest" value="${esc(c.key)}" checked> ${esc(c.name)}${c.artistId != null ? ' ★' : ''}</label>`).join('') || '<span class="muted">No close friends yet: it can be just the two of you.</span>'}</div>
+    <div class="row"><button class="gold" data-action="book">Book the wedding</button>${back('contacts')}</div>`,
+    on: (a) => { if (a !== 'book') return; const kind = document.getElementById('wKind').value, day = Number(document.getElementById('wDay').value), lead = rel.WEDDING_LEAD[kind];
+      const g = [...document.querySelectorAll('.wGuest:checked')].map((x) => x.value);
+      const r = rel.planWedding(key, kind, Math.max(day, cal.dayIndex() + lead), !!document.getElementById('wPrenup').checked, g); msg(r); if (r.ok) { ctx.save && ctx.save(); openPhone('family'); } } };
+}
+function wedding() {
+  const w = rel.weddingToday(); if (!w) return family(); const k = rel.contact(w.key), W = rel.WEDDINGS.find((x) => x.id === w.kind);
+  return { html: `<h2>💒 Your wedding day</h2><p>${esc(W.name)} · ${w.guests.length} guests are here. ${esc(k.name)} is waiting at the end of the aisle.</p>
+    <p class="muted">Pick your vows:</p><div class="list">
+      <div class="item"><div><b>Heartfelt</b><small>Say everything you feel. Safe and moving.</small></div><button data-action="vow" data-v="heartfelt">Say these</button></div>
+      <div class="item"><div><b>Funny</b><small>Make the room laugh. Big win if it lands, awkward if it doesn't.</small></div><button data-action="vow" data-v="funny">Say these</button></div>
+      <div class="item"><div><b>Short and sweet</b><small>Keep it simple.</small></div><button data-action="vow" data-v="short">Say these</button></div></div>`,
+    on: (a, ds) => { if (a !== 'vow') return; const r = rel.attendWedding(ds.v); msg(r); ctx.save && ctx.save(); openPhone('family'); } };
+}
 function family() {
-  const s = game.state, p = rel.partner(), preg = s.family.pregnancy;
-  return { html: `<h2>👶 Family</h2>
-    <p>${p ? `${esc(rel.STATUS[p.status])}: <b>${esc(p.name)}</b>` : 'Single.'}${preg ? ` · Baby due ${cal.dateOfDay ? cal.dateOfDay(preg.dueDay) : `in ${preg.dueDay - cal.dayIndex()} days`}` : ''}</p>
-    <div class="list">${s.children.map((c) => `<div class="item"><div><b>${esc(c.name)}</b><small>${rel.childAge(c)} years old · ${c.gender === 'male' ? 'son' : 'daughter'}</small></div></div>`).join('') || '<p class="muted">No kids yet.</p>'}</div>
+  const s = game.state, p = rel.partner(), preg = s.family.pregnancy, pw = s.family.plannedWedding, wt = rel.weddingToday();
+  const wedHtml = pw ? `<div class="statcard"><b>💍 Wedding: ${esc(dayStr(pw.day))}</b> · ${esc(rel.WEDDINGS.find((x) => x.id === pw.kind).name)} · ${pw.guests.length} guests${pw.prenup ? ' · prenup' : ''}
+      <div class="row">${wt ? '<button class="gold" data-action="app" data-app="wedding">It\'s today — go to your wedding</button>' : `<span class="muted">${pw.day - cal.dayIndex()} days to go</span>`}<button class="ghost" data-action="cancelwed">Call it off</button></div></div>` : '';
+  const babyHtml = preg ? `<div class="statcard"><b>👶 Baby due ${esc(dayStr(preg.dueDay))}</b> (${preg.dueDay - cal.dayIndex()} days)
+      <div class="row tight"><label>If it's a boy <input id="nBoy" value="${esc(preg.names?.male || '')}" placeholder="Name"></label><label>If it's a girl <input id="nGirl" value="${esc(preg.names?.female || '')}" placeholder="Name"></label><button data-action="names">Save names</button></div></div>` : '';
+  return { on: (a) => {
+      if (a === 'cancelwed') { if (!confirm('Call off the wedding? You only get part of the money back.')) return; msg(rel.cancelWedding()); ctx.save && ctx.save(); return openPhone('family'); }
+      if (a === 'names') { const b = document.getElementById('nBoy').value, g = document.getElementById('nGirl').value; if (b) rel.nameBaby('male', b); if (g) rel.nameBaby('female', g); toast('Names saved.'); ctx.save && ctx.save(); return openPhone('family'); }
+    }, html: `<h2>👶 Family</h2>
+    <p>${p ? `${esc(rel.STATUS[p.status])}: <b>${esc(p.name)}</b>` : 'Single.'}</p>${wedHtml}${babyHtml}
+    <div class="list">${s.children.map((c) => `<div class="item"><div><b>${esc(c.name)}</b><small>${rel.childAge(c)} years old · ${c.gender === 'male' ? 'son' : 'daughter'} · born ${esc(dayStr(c.bornDay))}</small></div></div>`).join('') || '<p class="muted">No kids yet.</p>'}</div>
     ${s.children.length ? `<p class="muted">Childcare: ${money(rel.CHILD_WEEKLY * s.children.length)}/week.</p>` : ''}
-    ${s.family.weddings.length ? `<p class="muted">Weddings: ${s.family.weddings.length}</p>` : ''}
+    ${s.family.weddings.length ? `<p class="muted">Married ${esc(dayStr(s.family.weddings.slice(-1)[0].day))}${s.family.weddings.length > 1 ? ` · ${s.family.weddings.length} weddings` : ''}</p>` : ''}
     <div class="row">${back()}</div>` };
 }
 
@@ -174,9 +207,10 @@ function calendar() {
   const s = game.state, n = night.ensureNight(s), items = [];
   const inv = n.invites.filter((i) => i.day >= cal.dayIndex() - 1 && !i.used);
   for (const i of inv) items.push(`🎉 <b>${esc(i.host || 'Private party')}</b> — celebrity party ${i.day === cal.dayIndex() ? 'tonight' : 'on day ' + (i.day + 1)} (${esc(R_THEME().districts.luxury)})`);
-  if (s.family.pregnancy) items.push(`👶 Baby due in ${s.family.pregnancy.dueDay - cal.dayIndex()} days`);
+  if (s.family.pregnancy) items.push(`👶 <b>${esc(dayStr(s.family.pregnancy.dueDay))}</b> — Baby due (${s.family.pregnancy.dueDay - cal.dayIndex()} days)`);
+  if (rel.weddingToday()) items.push('💒 <b>Today</b> — your wedding! <button class="gold" data-action="app" data-app="wedding">Go</button>');
   const p = rel.partner(); if (p) { const since = cal.dayIndex() - (p.lastDateDay ?? p.since ?? cal.dayIndex()); if (since > 6) items.push(`❤ ${esc(p.name)} hasn't had a date in ${since} days`); }
-  for (const it of agenda.items()) if (it.kind !== 'party' && it.kind !== 'baby') items.push(`${{ show: '🎤', awards: '🏆' }[it.kind] || '•'} <b>${esc(cal.formatDate(it.day * 1440))}</b> — ${esc(it.text)}`);
+  for (const it of agenda.items()) if (it.kind !== 'party' && it.kind !== 'baby') items.push(`${{ show: '🎤', awards: '🏆', wedding: '💍' }[it.kind] || '•'} <b>${esc(cal.formatDate(it.day * 1440))}</b> — ${esc(it.text)}`);
   items.push(`🏠 Rent/bills charged every Monday (${money(weeklyBills())}/week)`);
   const wk = ['Friday & Saturday nights: house parties in the hood', 'Clubs open 9 PM – 3 AM', 'Restaurants 11 AM – 11 PM'];
   return { html: `<h2>📅 Calendar</h2><p>${cal.formatDate()}</p><div class="list">${items.map((i) => `<div class="item"><div>${i}</div></div>`).join('')}</div><div class="row"><button data-action="ext" data-fn="sim">Sim until the next event…</button></div><h3>Around town</h3><div class="list">${wk.map((w) => `<div class="item"><small>${w}</small></div>`).join('')}</div><div class="row">${back()}</div>` };

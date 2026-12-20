@@ -93,6 +93,7 @@ button:disabled{opacity:.4;cursor:default}
 #panel .item>div{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}#panel .item>button,#panel .item>.btns,#panel .item>.tag,#panel .item>b{flex:0 0 auto}#panel .item.col{flex-direction:column;align-items:stretch}
 #panel textarea{width:100%;height:110px;background:var(--wine2);border:2px solid var(--line);border-radius:10px;color:var(--cream);padding:8px;font-size:13px;-webkit-user-select:text;user-select:text}
 #panel select,#panel input[type=text],#panel input:not([type]){min-height:36px;background:var(--wine2);color:var(--cream);border:2px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:14px;max-width:100%;-webkit-user-select:text;user-select:text}#panel select option{background:var(--wine2);color:var(--cream)}
+#panel .statcard{background:var(--wine2);border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px}#panel label{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
 #panel .item{flex-wrap:wrap}#panel .item>div{flex:1 1 170px}
 .mapwrap{position:relative;width:min(520px,100%);aspect-ratio:1;margin:8px auto 0}
 .mapwrap canvas{width:100%;height:100%;border-radius:12px}
@@ -225,6 +226,13 @@ body.touch #hudbtns button .k{display:none}
 .studio table.gt th,.studio table.gt td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 .studio table.gt tr.me td{color:var(--gold);font-weight:700}
 @media (max-width:700px){#panel{padding:0}#panel .card.wide{height:100%;border-radius:0}.studio .stats4{grid-template-columns:repeat(2,1fr)}.st-head,.st-tabs,.st-body{padding-left:12px;padding-right:12px}}
+
+#drivehud{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;background:rgba(12,8,14,.78);border:1px solid rgba(255,210,63,.35);border-radius:14px;padding:10px 16px;color:#f6efe6;pointer-events:none;backdrop-filter:blur(6px)}
+#drivehud .dhs{text-align:center;min-width:70px}#drivehud .dhs b{display:block;font:800 40px/1 system-ui;color:#ffd23f;font-variant-numeric:tabular-nums}#drivehud .dhs small{letter-spacing:.2em;opacity:.7}
+#drivehud .dhi{display:flex;flex-direction:column;gap:4px;font-size:12px;min-width:170px}#drivehud #dhName{font-weight:700;font-size:14px}
+#drivehud .dhb{display:flex;align-items:center;gap:8px}#drivehud .bar{flex:1;height:7px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden;display:block}#drivehud .bar i{display:block;height:100%}
+body.touch #drivehud{bottom:auto;top:64px}body.touch #drivehud .k{display:none}
+.mbar{display:inline-block;width:80px;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;vertical-align:middle}.mbar i{display:block;height:100%;background:#ffd23f}
 </style>
 </head>
 <body>
@@ -260,6 +268,7 @@ body.touch #hudbtns button .k{display:none}
   </div>
   <div id="hudbtns"><button data-ui="map">Map<span class="k"> (M)</span></button><button data-ui="music">Music<span class="k"> (N)</span></button><button data-ui="phone">Phone<span class="k"> (P)</span></button><button data-ui="inventory">Bag<span class="k"> (I)</span></button><button data-ui="pause">Menu<span class="k"> (Esc)</span></button></div>
   <canvas id="minimap" width="340" height="340"></canvas>
+  <div id="drivehud" class="hidden"><div class="dhs"><b id="dhSpeed">0</b><small>MPH</small></div><div class="dhi"><div id="dhName">Car</div><div class="dhb">Fuel <span class="bar"><i id="dhFuel"></i></span></div><div class="dhb">Body <span class="bar"><i id="dhCond"></i></span></div><small class="k">W/S gas · brake/reverse · A/D steer · Space handbrake · E get out</small></div></div>
   <div id="prompt" class="hidden"></div>
   <div id="toasts"></div>
   <div id="savestat"></div>

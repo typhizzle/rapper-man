@@ -4,11 +4,13 @@ export const input = {
   look: { x: 0, y: 0 },     // accumulated camera delta this frame (radians-ish)
   zoom: 0,
   sprint: false, jump: false,
+  throttle: null, handbrake: false,   // driving: analog triggers when a gamepad has them; handbrake is held
+  held: new Set(),           // held actions this frame ('fire', 'aim', 'jump')
   pressed: new Set(),       // one-shot actions this frame: 'interact','map','pause','inventory','jump','music'
   device: 'keyboard',
   enabled: true,
 };
-const keys = new Set();
+const keys = new Set(); let mouseL = false, mouseR = false;
 const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'phone', KeyI: 'inventory', Tab: 'inventory', KeyN: 'music', KeyK: 'industry', Space: 'jump' };
 
 export function initInput(canvas, touchRoot) {
@@ -21,8 +23,9 @@ export function initInput(canvas, touchRoot) {
   addEventListener('blur', () => keys.clear());
   // mouse look: drag with any button, or pointer lock after a click
   let dragging = false, lx = 0, ly = 0;
-  canvas.addEventListener('mousedown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
-  addEventListener('mouseup', () => { dragging = false; });
+  canvas.addEventListener('mousedown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; if (e.button === 0) mouseL = true; if (e.button === 2) mouseR = true; });
+  addEventListener('mouseup', (e) => { dragging = false; if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('mousemove', (e) => {
     if (document.pointerLockElement === canvas) { input.look.x += e.movementX * 0.0025; input.look.y += e.movementY * 0.0025; return; }
     if (!dragging) return; input.look.x += (e.clientX - lx) * 0.005; input.look.y += (e.clientY - ly) * 0.005; lx = e.clientX; ly = e.clientY;
@@ -59,11 +62,12 @@ function initTouch(root, canvas) {
   canvas.addEventListener('touchend', end); canvas.addEventListener('touchcancel', end);
   root.querySelectorAll('[data-act]').forEach((b) => {
     const act = b.dataset.act;
-    b.addEventListener('touchstart', (e) => { showTouch(); e.preventDefault(); if (act === 'sprint') { touchSprint = !touchSprint; b.classList.toggle('on', touchSprint); } else input.pressed.add(act); }, { passive: false });
+    b.addEventListener('touchstart', (e) => { showTouch(); e.preventDefault(); touchHeld.add(act); if (act === 'sprint') { touchSprint = !touchSprint; b.classList.toggle('on', touchSprint); } else input.pressed.add(act); }, { passive: false });
+    b.addEventListener('touchend', () => touchHeld.delete(act)); b.addEventListener('touchcancel', () => touchHeld.delete(act));
     b.addEventListener('click', () => { if (act !== 'sprint') input.pressed.add(act); });
   });
 }
-let touchSprint = false;
+let touchSprint = false; const touchHeld = new Set();
 
 // ---- gamepad (standard mapping) ----
 const padPrev = {};
@@ -77,7 +81,8 @@ function pollPad() {
     const edge = (i, act) => { const b = btn(i); if (b && !padPrev[i]) input.pressed.add(act); padPrev[i] = b; };
     if (lx || ly || rx || ry || p.buttons.some((b) => b.pressed)) input.device = 'gamepad';
     edge(0, 'interact'); edge(1, 'jump'); edge(3, 'phone'); edge(4, 'inventory'); edge(2, 'music'); edge(8, 'map'); edge(9, 'pause');
-    return { lx, ly, rx, ry, sprint: btn(10) || btn(7) || btn(5) };
+    const val = (i) => (p.buttons[i] ? p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0) : 0);
+    return { lx, ly, rx, ry, sprint: btn(10) || btn(5), rt: val(7), lt: val(6), b: btn(1), rb: btn(5), lb: btn(4) };
   }
   return null;
 }
@@ -93,6 +98,13 @@ export function updateInput(dt) {
   if (pad) { x += pad.lx; y -= pad.ly; input.look.x += pad.rx * dt * 2.6; input.look.y += pad.ry * dt * 2.0; sprint = sprint || pad.sprint; }
   if (stick.id !== null) { x += stick.x; y += stick.y; }
   sprint = sprint || touchSprint;
+  // driving + combat holds
+  input.throttle = pad && (pad.rt > 0.05 || pad.lt > 0.05) ? pad.rt - pad.lt : null;
+  input.handbrake = keys.has('Space') || !!(pad && pad.b) || touchHeld.has('jump');
+  input.held.clear();
+  if (mouseL || keys.has('KeyJ') || (pad && pad.rt > 0.5) || touchHeld.has('fire')) input.held.add('fire');
+  if (mouseR || (pad && pad.lt > 0.5) || touchHeld.has('aim')) input.held.add('aim');
+  if (pad && pad.rt > 0.5) sprint = false;
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   input.move.x = x; input.move.y = y; input.sprint = sprint;
 }

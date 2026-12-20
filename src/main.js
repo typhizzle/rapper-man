@@ -43,6 +43,9 @@ import { ensureBattles } from './systems/battles.js';
 import { ensureNpcLife } from './industry/npclife.js';
 import { ensureAwards } from './systems/awards.js';
 import { runRestaurant, runRetail, miniOpen } from './ui/minigames.js';
+import * as drive from './world/driving.js';
+import { initCarsUi, openDealer, openGas, openMechanic } from './ui/carsui.js';
+import { ensureGarage } from './systems/garage.js';
 import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
 import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, initPanels, esc } from './ui/panels.js';
@@ -178,7 +181,7 @@ function startCreator(editMode = false) {
       const s = newGameState({ ...profile, appearance, cash: home.cash });
       startGame(s); saveNow('new');
       toast(`Welcome to ${CITIES[s.cityId].name}, ${s.player.artistName}.`, 5000);
-      toast('Nobody knows your name yet. Explore the city — music arrives in Phase 2.', 6000);
+      toast('Nobody knows your name yet. Open Music (N) to write your first song, or grab a day job (J on the map) to pay rent.', 6000);
     },
     onCancel: () => { closeCreator(); if (editMode) { R.mode = 'play'; resize(); $('hud').classList.remove('hidden'); document.body.classList.add('playing'); } else showTitle(); },
   });
@@ -189,6 +192,7 @@ addEventListener('pointermove', (e) => { if (R.mode === 'creator' && cDrag != nu
 
 // ---------------- world setup ----------------
 function teardownWorld() {
+  drive.clearAll();
   if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear();
   if (R.city) scene.remove(R.city.group); if (R.interior) scene.remove(R.interior.group);
   if (R.player) R.player.avatar.removeFromParent();
@@ -197,7 +201,7 @@ function teardownWorld() {
 function startGame(s) {
   teardownWorld();
   game.state = s;
-  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ensureSocial(s); night.ensureNight(s); prop.ensureProps(s); ensureBiz(s); ensureSocialMedia(s); ind.ensureIndustry(s); ensureNpcLife(s); ensureAwards(s); shows.ensureShows(s); ensureVideos(s); ensureBattles(s); ind.startIndustry();
+  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ensureSocial(s); night.ensureNight(s); prop.ensureProps(s); ensureBiz(s); ensureSocialMedia(s); ind.ensureIndustry(s); ensureGarage(s).driving = false; ensureNpcLife(s); ensureAwards(s); shows.ensureShows(s); ensureVideos(s); ensureBattles(s); ind.startIndustry();
   R.theme = CITIES[s.cityId] || CITIES.houston;
   R.city = createCity(R.theme);
   scene.add(R.city.group);
@@ -209,6 +213,7 @@ function startGame(s) {
   const loc = s.player.location || 'interior:home';
   if (loc.startsWith('interior:')) enterInterior(loc.slice(9), true);
   else { useCity(); const p = s.player.pos || homeDoor(); R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, s.player.rotY || 0); R.cam.snap(R.player.pos, R.player.rotY + Math.PI); }
+  if (!R.interior) { drive.refreshParked(); drive.refreshDisplays(); }
   showDropMarker();
   R.mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing');
   resize(); startAutosave();
@@ -235,6 +240,8 @@ function useCity() {
 function enterInterior(kind, fromLoad = false) {
   const s = game.state;
   if (!fromLoad && R.world === R.city) s.player.cityPos = { x: R.player.pos.x, z: R.player.pos.z };
+  if (drive.driving()) drive.exit(true);
+  drive.clearAll();
   if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear(); closeDialog(); R.talking = null;
   scene.remove(R.city.group);
   const it = buildInteriorFor(kind);
@@ -270,6 +277,7 @@ function exitInterior() {
   const door = k === 'home' ? homeDoorIt() : k === 'own' ? R.city.interactables.find((i) => i.target === 'prop' && i.prop === prop.prop(arg)?.type) : k === 'venue' ? R.city.interactables.find((i) => i.target === 'venue' && i.venue === arg) : storeDoor(arg);
   const p = door ? { x: door.x + Math.sin(door.ry) * 0.6, z: door.z + Math.cos(door.ry) * 0.6 } : (s.player.cityPos || homeDoor());
   const ry = door ? door.ry : 0;
+  drive.refreshParked(); drive.refreshDisplays();
   R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, ry + Math.PI);
 }
 
@@ -287,6 +295,8 @@ function findFocus() {
   }
   const task = game.state.job && game.state.job.task;
   if (task && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
+  if (drive.driving()) return { type: 'exitcar', label: 'Get out of the car' };
+  const cf = drive.focus(px, pz); if (cf) return cf;
   let best = null, bd = 2;
   for (const it of R.city.interactables) {
     if (it.target === 'home' && !it.mine) continue;
@@ -303,6 +313,8 @@ function interact(f) {
   if (f.type === 'ped') return startTalk(f.ped);
   if (f.type === 'person') { if (f.o.celeb) return life.startCelebTalk(f.o, () => saveNow('talk')); f.o.talking = true; return startTalk({ c: f.o.c, x: f.o.x, z: f.o.z, o: f.o }); }
   if (f.type === 'drop') return deliverDrop();
+  if (f.type === 'car') return drive.enter();
+  if (f.type === 'exitcar') return drive.exit();
   if (f.type === 'city') {
     const it = f.it;
     if (it.kind === 'door' && it.target === 'home') return enterInterior('home');
@@ -312,6 +324,9 @@ function interact(f) {
     if (it.kind === 'door' && it.target === 'studio') return music_(it.studio);
     if (it.kind === 'door' && it.target === 'venue') return enterVenue(it.venue);
     if (it.kind === 'door' && it.target === 'realty') return life.openRealtor();
+    if (it.kind === 'door' && it.target === 'dealer') return openDealer(it.dealer);
+    if (it.kind === 'door' && it.target === 'gas') return openGas();
+    if (it.kind === 'door' && it.target === 'mechanic') return openMechanic();
     if (it.kind === 'door' && it.target === 'stage') { const b = shows.tonight(); if (b && b.cityId === game.state.cityId && shows.isShowTime(b)) return stage.performShow(b); if (b && b.cityId === game.state.cityId) return toast(`Your show here starts at 9 PM. Come back after 8 PM.`, 3500); return stage.openShows('book'); }
     if (it.kind === 'door' && it.target === 'battle') { const h = cal.hour(cal.totalMinutes()); if (h < 19 && h >= 3) return toast('Battle night starts at 7 PM.'); return stage.openBattles(); }
     if (it.kind === 'door' && it.target === 'hotel') return life.openHotel();
@@ -610,7 +625,7 @@ function updateLighting() {
   skyU.top.value.copy(skyNight.top).lerp(skyDay.top, dl);
   skyU.bot.value.copy(skyNight.bot).lerp(skyDay.bot, dl).lerp(skyDusk, dusk * 0.6);
   scene.fog.color.copy(skyU.bot.value);
-  R.city.setNight(1 - dl);
+  R.city.setNight(1 - dl); R.nightLevel = 1 - dl;
   // sun arc follows the clock; at night it acts as moonlight
   const ang = ((h - 6) / 12) * Math.PI;
   const p = R.player.pos;
@@ -645,12 +660,14 @@ function frame() {
   } else if (modal && (consume('map') || consume('inventory') || consume('music') || consume('industry') || consume('phone'))) closePanel();
   const frozen = modal || talking;
   const world = R.world;
-  const wrapped = { resolve: (x, z, r) => { let q = world.resolve(x, z, r); if (!R.interior) { q = R.peds.push(q.x, q.z, r); q = R.traffic.push(q.x, q.z, r); q = world.resolve(q.x, q.z, r); } return q; }, groundY: world.groundY };
-  const moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen });
-  s.stats.metersWalked += moved;
+  const wrapped = { resolve: (x, z, r) => { let q = world.resolve(x, z, r); if (!R.interior) { q = R.peds.push(q.x, q.z, r); q = R.traffic.push(q.x, q.z, r); q = drive.push(q.x, q.z, r); q = world.resolve(q.x, q.z, r); } return q; }, groundY: world.groundY };
+  const inCar = !R.interior && drive.driving();
+  let moved = 0;
+  if (inCar) { s.stats.metersDriven = (s.stats.metersDriven || 0) + drive.update(dt, frozen); }
+  else { moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen }); s.stats.metersWalked += moved; }
   s.player.rotY = R.player.rotY;
   if (!R.interior) s.player.pos = { x: R.player.pos.x, y: R.player.pos.y, z: R.player.pos.z };
-  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 11 } : {});
+  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 11 } : inCar ? { minDist: 6.5, maxDist: 14 } : {});
   if (!R.interior) { R.peds.update(dt, R.player.pos, R.talking); R.traffic.update(dt, R.player.pos.x, R.player.pos.z); }
   else if (R.interior.update) R.interior.update(dt);
   if (R.dancing > 0) {
@@ -676,6 +693,9 @@ function frame() {
       if (i.target === 'prop' && (i.mine || i.owned)) dots.push({ x: i.x, z: i.z, color: '#ffd23f', r: 9, label: i.mine ? 'H' : 'P', edge: i.mine });
       if (i.target === 'venue' && (i.venue !== 'celebparty' || night.invitedTonight())) dots.push({ x: i.x, z: i.z, color: '#ff3fa4', r: 7, label: '♪' });
       if (i.target === 'stage') dots.push({ x: i.x, z: i.z, color: '#ffd23f', r: 8, label: '★', edge: !!shows.tonight() });
+      if (i.target === 'dealer') dots.push({ x: i.x, z: i.z, color: '#c9a2ff', r: 7, label: 'C' });
+      if (i.target === 'gas') dots.push({ x: i.x, z: i.z, color: '#ff9a3c', r: 6, label: 'G' });
+      if (i.target === 'mechanic') dots.push({ x: i.x, z: i.z, color: '#9aa7b8', r: 6, label: 'M' });
       if (i.target === 'battle') dots.push({ x: i.x, z: i.z, color: '#ff4a4a', r: 7, label: 'B' });
       if (i.target === 'realty' || i.target === 'hotel' || i.target === 'furniture') dots.push({ x: i.x, z: i.z, color: '#2ad17a', r: 6, label: { realty: '$', hotel: 'Z', furniture: 'F' }[i.target] });
     }
@@ -691,14 +711,16 @@ function frame() {
 
 // ---------------- boot ----------------
 function boot() {
-  initInput(canvas, $('touch')); initHud(); initCreatorEvents(); initPanels();
+  initInput(canvas, $('touch')); initHud();
+  drive.initDriving({ scene, R, toast, save: saveNow, pay: transact });
+  initCarsUi({ toast, save: () => saveNow('car'), pos: () => R.player.pos, eat: (cost, hunger) => { if (!spend(cost, 'Gas station snack')) { toast('Not enough cash.'); return false; } restore('hunger', hunger); return true; }, reopen: (app) => life.openPhone(app) }); initCreatorEvents(); initPanels();
   if (isTouch) document.body.classList.add('touch');
   try { window.claude && window.claude.hot && window.claude.hot.snapshot(snapshotForHot); } catch {}
   resize(); applyQuality();
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo }; // test hook
+  window.__rm = { R, game, drive, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();

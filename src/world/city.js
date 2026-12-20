@@ -31,10 +31,13 @@ const PLACE_LOTS = {
   '3,2,0,1': { target: 'venue', venue: 'restaurant' }, '3,7,2,1': { target: 'venue', venue: 'houseparty' }, '1,0,0,1': { target: 'venue', venue: 'celebparty' },
   '2,4,0,0': { target: 'realty' }, '6,2,1,1': { target: 'stage' }, '5,6,1,1': { target: 'battle' }, '4,2,1,1': { target: 'hotel' }, '4,3,0,1': { target: 'furniture' },
   '2,2,0,1': { target: 'prop', prop: 'condo' }, '4,4,1,0': { target: 'prop', prop: 'penthouse' }, '7,0,0,1': { target: 'prop', prop: 'house' },
+  // Phase 6: cars, crime, lifestyle
+  '0,1,1,1': { target: 'dealer', dealer: 'luxury' }, '1,3,2,1': { target: 'dealer', dealer: 'used' }, '1,6,2,1': { target: 'gas' }, '7,1,0,1': { target: 'gas' }, '5,3,0,1': { target: 'gas' },
+  '5,7,0,1': { target: 'mechanic' }, '3,5,0,1': { target: 'gunstore' }, '1,0,1,1': { target: 'jeweler' }, '3,4,0,1': { target: 'police' }, '2,3,1,0': { target: 'hospital' },
   '3,1,2,1': { target: 'prop', prop: 'bighouse' }, '0,0,1,1': { target: 'prop', prop: 'mansion' }, '2,1,0,0': { target: 'prop', prop: 'estate' },
 };
-const PLACE_SIGN = { club: ['#120e18', '#ff3fa4', true], bar: ['#2a1a12', '#ffb36b', true], stripclub: ['#120e18', '#ff6ad5', true], restaurant: ['#1d1d1d', '#f6efe6', false], houseparty: null, celebparty: null, realty: ['#1d3557', '#ffffff', false], hotel: ['#1d1d1d', '#ffd23f', true], furniture: ['#2a2320', '#f6efe6', false], stage: ['#0e0a18', '#ffd23f', true], battle: ['#120e0e', '#ff4a4a', true] };
-export const PLACE_NAMES = { club: 'Club Velvet', bar: 'Night Owl Bar', stripclub: 'Diamond Cabaret', restaurant: 'Skyline Grill', houseparty: 'House party', celebparty: 'Private mansion party', realty: 'Keystone Realty & Business Sales', hotel: 'Grand Hotel', furniture: 'Home & Studio Furnishings', stage: 'The Stage (live venue)', battle: 'The Basement — Battle Night' };
+const PLACE_SIGN = { dealer: ['#111111', '#ffd23f', false], gas: ['#c8102e', '#ffffff', false], mechanic: ['#2b2b2b', '#f2a20c', false], gunstore: ['#1b1b1b', '#e8322b', false], jeweler: ['#0e0e0e', '#d4af37', true], police: ['#1d3557', '#ffffff', false], hospital: ['#ffffff', '#c8102e', false], club: ['#120e18', '#ff3fa4', true], bar: ['#2a1a12', '#ffb36b', true], stripclub: ['#120e18', '#ff6ad5', true], restaurant: ['#1d1d1d', '#f6efe6', false], houseparty: null, celebparty: null, realty: ['#1d3557', '#ffffff', false], hotel: ['#1d1d1d', '#ffd23f', true], furniture: ['#2a2320', '#f6efe6', false], stage: ['#0e0a18', '#ffd23f', true], battle: ['#120e0e', '#ff4a4a', true] };
+export const PLACE_NAMES = { dealer: 'Motors', gas: 'Gas & Go', mechanic: 'Torque Garage & Customs', gunstore: 'Ammo & Arms', jeweler: 'Prestige Jewelers', police: 'Police Department', hospital: 'General Hospital', club: 'Club Velvet', bar: 'Night Owl Bar', stripclub: 'Diamond Cabaret', restaurant: 'Skyline Grill', houseparty: 'House party', celebparty: 'Private mansion party', realty: 'Keystone Realty & Business Sales', hotel: 'Grand Hotel', furniture: 'Home & Studio Furnishings', stage: 'The Stage (live venue)', battle: 'The Basement — Battle Night' };
 export const TAXI_STANDS = { hood: [1, 5], downtown: [3, 3], suburbs: [5, 1], industrial: [5, 6], entertainment: [6, 3], luxury: [1, 1] };
 const GENERIC = {
   hood: ['Wing Spot', 'Fresh Cutz', 'Check Cashing', 'Laundromat', 'Soul Food Kitchen', 'Phone Repair', 'Beauty Supply', 'Fish Market', 'Block Studio', 'Tire Shop'],
@@ -225,7 +228,7 @@ export function createCity(theme, opts = {}) {
       const plc = r && PLACE_LOTS[`${bx},${bz},${li},${lj}`];
       if (plc) {
         if (isBiz) businessName(d);                       // keep the random sequence identical
-        const name = (theme.places && theme.places[plc.venue || plc.target]) || PLACE_NAMES[plc.venue || plc.target] || '';
+        const name = plc.target === 'dealer' ? (plc.dealer === 'luxury' ? 'Luxury Motors' : 'Second Chance Auto') : (theme.places && theme.places[plc.venue || plc.target]) || PLACE_NAMES[plc.venue || plc.target] || '';
         const sg = PLACE_SIGN[plc.venue || plc.target];
         if (sg && name) addSign(name, r.door.x + fx * 0.25, d === 'downtown' ? 5.5 : 3.8, r.door.z + fz * 0.25, r.ry, Math.min(9, 2.5 + name.length * 0.4), 1.3, sg[2], sg[0], sg[1]);
         interactables.push({ kind: 'door', ...plc, name, x: r.door.x + fx * 1.2, z: r.door.z + fz * 1.2, ry: r.ry, label: plc.target === 'prop' ? 'Your place' : name });

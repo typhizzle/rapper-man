@@ -6,7 +6,7 @@
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { Rng } from '../core/rng.js';
-import { dayIndex, weekIndex, advance } from './calendar.js';
+import { dayIndex, weekIndex, advance, formatDate } from './calendar.js';
 import { transact, spend, money } from './economy.js';
 import { restore } from './needs.js';
 import { u01, strSeed } from '../industry/hash.js';
@@ -158,17 +158,61 @@ export function propose(key, ringId) {
   return { ok: false, text: `${first(k)} said they're not ready. (You keep the ring.)` };
 }
 export const WEDDINGS = [{ id: 'courthouse', name: 'Courthouse', cost: 500, rep: 0 }, { id: 'classic', name: 'Classic wedding', cost: 25000, rep: 1 }, { id: 'lavish', name: 'Lavish celebrity wedding', cost: 400000, rep: 4 }];
+// Plan the wedding for a date: pay up front, invite guests; it happens that day (see attendWedding).
+export const WEDDING_LEAD = { courthouse: 3, classic: 30, lavish: 90 };   // minimum days to plan
+export function planWedding(key, kind, day, prenup, guests = []) {
+  const s = game.state, k = contact(key), Wd = WEDDINGS.find((x) => x.id === kind); if (!k || !Wd) return no('Not possible.');
+  if (k.status !== 'engaged') return no('You need to be engaged.');
+  if (s.family.plannedWedding) return no('You already have a wedding planned.');
+  const lead = WEDDING_LEAD[kind]; if (day < dayIndex() + lead) return no(`A ${Wd.name.toLowerCase()} needs at least ${lead} days to plan.`);
+  const cost = Wd.cost + guests.length * (kind === 'courthouse' ? 0 : kind === 'classic' ? 150 : 1500);
+  if (!spend(cost, `${Wd.name} (deposit and vendors)`)) return no(`That wedding costs ${money(cost)} with your guest list.`);
+  if (prenup && k.trust < 40) bump(k, { trust: -8 });
+  s.family.plannedWedding = { key, kind, day, prenup: !!prenup, guests: guests.filter((g) => contact(g)), cost };
+  remember(k, `set your wedding date`); bump(k, { romance: 6, trust: 3 });
+  for (const g of s.family.plannedWedding.guests) { const c = contact(g); bump(c, { friendship: 3 }); remember(c, 'got invited to your wedding'); }
+  return { ok: true, text: `Wedding booked: ${Wd.name}. ${s.family.plannedWedding.guests.length} guest${s.family.plannedWedding.guests.length === 1 ? "" : "s"} invited.` };
+}
+export function cancelWedding() {
+  const s = game.state, w = s.family.plannedWedding; if (!w) return no('No wedding planned.');
+  const k = contact(w.key); transact(Math.round(w.cost * 0.4), 'Wedding refund (part)'); s.family.plannedWedding = null;
+  if (k) { bump(k, { romance: -15, trust: -12 }); remember(k, 'had the wedding called off'); }
+  return { ok: true, text: `Wedding called off. You got back ${money(Math.round(w.cost * 0.4))}. ${k ? first(k) + ' is hurt.' : ''}` };
+}
+export const weddingToday = () => { const w = game.state.family?.plannedWedding; return w && w.day === dayIndex() ? w : null; };
+// The ceremony. vows: 'heartfelt' | 'funny' | 'short'.
+export function attendWedding(vows = 'heartfelt') {
+  const s = game.state, w = weddingToday(); if (!w) return no('Your wedding isn\'t today.');
+  const k = contact(w.key), Wd = WEDDINGS.find((x) => x.id === w.kind); if (!k) { s.family.plannedWedding = null; return no('The wedding is off.'); }
+  const r = rng(k, 'vows'), vv = { heartfelt: [8, 5], funny: [r.chance(0.6) ? 8 : -2, 2], short: [2, 1] }[vows] || [4, 2];
+  s.family.plannedWedding = null; advance(5 * 60);
+  return marry(k, Wd, w.prenup, { vows: vv, guests: w.guests });
+}
+function marry(k, Wd, prenup, { vows = [0, 0], guests = [] } = {}) {
+  const s = game.state;
+  k.status = 'married'; k.since = dayIndex(); k.prenup = !!prenup; bump(k, { romance: 10 + vows[0], trust: 6 + vows[1], loyalty: 10 });
+  remember(k, `married you (${Wd.name.toLowerCase()})`);
+  s.family.weddings.push({ key: k.key, day: dayIndex(), kind: Wd.id, guests: guests.length });
+  for (const g of guests) { const c = contact(g); if (c) { bump(c, { friendship: 5, loyalty: 3 }); remember(c, 'came to your wedding'); } }
+  const famous = guests.filter((g) => contact(g)?.artistId != null).length;
+  s.career.followers += s.career.followers * 0.01 * Wd.rep + famous * 500 * Wd.rep;
+  restore('energy', -20);
+  bus.emit('relationship', { key: k.key, status: 'married', wedding: Wd.id });
+  return { ok: true, text: `You and ${first(k)} got married${prenup ? ' (with a prenup)' : ''}${guests.length ? ` in front of ${guests.length} guest${guests.length === 1 ? "" : "s"}` : ''}. Congratulations!` };
+}
+// Missing your own wedding day.
+function missedWedding(w) {
+  const s = game.state, k = contact(w.key); s.family.plannedWedding = null;
+  if (k) { bump(k, { romance: -35, trust: -30, loyalty: -20 }); remember(k, 'got left at the altar'); bus.emit('toast', `You missed your own wedding. ${first(k)} is devastated.`); if (k.romance < 25) { k.status = 'ex'; bus.emit('relationship', { key: k.key, status: 'ex' }); } }
+}
+// Courthouse right now still works (quick and cheap).
 export function wed(key, kind, prenup) {
   const k = contact(key), Wd = WEDDINGS.find((x) => x.id === kind); if (!k || !Wd) return no('Not possible.');
   if (k.status !== 'engaged') return no('You need to be engaged.');
+  if (kind !== 'courthouse') return no('Plan this wedding for a date first.');
   if (!spend(Wd.cost, `${Wd.name}`)) return no(`That wedding costs ${money(Wd.cost)}.`);
-  if (prenup && k.trust < 40) { bump(k, { trust: -8 }); }
-  k.status = 'married'; k.since = dayIndex(); k.prenup = !!prenup; bump(k, { romance: 10, trust: 6, loyalty: 10 });
-  remember(k, `married you (${Wd.name.toLowerCase()})`);
-  game.state.family.weddings.push({ key, day: dayIndex(), kind });
-  game.state.career.followers += game.state.career.followers * 0.01 * Wd.rep;
-  bus.emit('relationship', { key, status: 'married', wedding: kind });
-  return { ok: true, text: `You and ${first(k)} got married${prenup ? ' (with a prenup)' : ''}. Congratulations!` };
+  if (prenup && k.trust < 40) bump(k, { trust: -8 });
+  return marry(k, Wd, prenup);
 }
 export function breakUp(key) {
   const k = contact(key); if (!k || !isRomantic(k)) return no('Not together.');
@@ -192,7 +236,7 @@ export function tryForBaby(key) {
   if (k.romance < 60) return no(`${first(k)} isn't sure it's the right time.`);
   if (!once(k, 'baby')) return no('Not today.');
   const r = rng(k, 'baby');
-  if (r.chance(0.18)) { s.family.pregnancy = { key, dueDay: dayIndex() + 273 }; remember(k, 'found out you\'re having a baby'); return { ok: true, text: `Big news: you and ${first(k)} are having a baby! Due in about 9 months.` }; }
+  if (r.chance(0.18)) { s.family.pregnancy = { key, dueDay: dayIndex() + 273, gender: r.chance(0.5) ? 'male' : 'female', names: {} }; remember(k, 'found out you\'re having a baby'); return { ok: true, text: `Big news: you and ${first(k)} are having a baby! Due ${dueText(s.family.pregnancy.dueDay)}.` }; }
   return { ok: true, text: 'Not this time. Keep trying.' };
 }
 export const CHILD_WEEKLY = 150;
@@ -221,15 +265,25 @@ function weekly() {
       else if (k.romance < 10 && k.status === 'married') { bus.emit('toast', `${first(k)} says your marriage is in trouble. Spend time together.`); }
     }
   }
-  const P = s.family.pregnancy;
-  if (P && d >= P.dueDay) {
-    const r = new Rng(`${s.worldSeed}:baby:${d}`), g = r.chance(0.5) ? 'male' : 'female';
-    const kid = { name: r.pick(g === 'male' ? KID_M : KID_F), gender: g, bornDay: d, parent: P.key };
-    s.children.push(kid); s.family.pregnancy = null;
-    const k = s.contacts[P.key]; if (k) { remember(k, `had your baby, ${kid.name}`); bump(k, { loyalty: 10, trust: 5 }); }
-    bus.emit('toast', `Your baby ${kid.name} was born!`); bus.emit('relationship', { key: P.key, status: 'baby', child: kid.name });
-  }
   if (s.children.length) transact(-CHILD_WEEKLY * s.children.length, `Childcare (${s.children.length} kid${s.children.length > 1 ? 's' : ''})`);
 }
 export const childAge = (kid) => Math.floor((dayIndex() - kid.bornDay) / 365);
+const dueText = (day) => formatDate(day * 1440);
+// Pick names ahead of time (one for a boy, one for a girl); the baby takes the one that fits.
+export function nameBaby(gender, name) { const P = game.state.family.pregnancy; if (!P) return no('No baby on the way.'); name = String(name || '').trim().slice(0, 24); if (!name) return no('Type a name.'); (P.names ||= {})[gender] = name; return { ok: true, text: `If it's a ${gender === 'male' ? 'boy' : 'girl'}: ${name}.` }; }
+// Daily: babies arrive on their due date; weddings happen on their day (missed if the day ends without one).
+function daily({ day } = {}) {
+  const s = game.state; if (!s) return; ensureSocial(s); const d = day ?? dayIndex();
+  const P = s.family.pregnancy;
+  if (P && d >= P.dueDay) {
+    const r = new Rng(`${s.worldSeed}:baby:${P.dueDay}`), g = P.gender || (r.chance(0.5) ? 'male' : 'female');
+    const kid = { name: (P.names && P.names[g]) || r.pick(g === 'male' ? KID_M : KID_F), gender: g, bornDay: P.dueDay, parent: P.key };
+    s.children.push(kid); s.family.pregnancy = null; s.family.bornToday = { day: d, name: kid.name };
+    const k = s.contacts[P.key]; if (k) { remember(k, `had your baby, ${kid.name}`); bump(k, { loyalty: 10, trust: 5 }); }
+    bus.emit('toast', `Your baby ${kid.name} was born today! It's a ${g === 'male' ? 'boy' : 'girl'}.`); bus.emit('relationship', { key: P.key, status: 'baby', child: kid.name });
+  }
+  const w = s.family.plannedWedding;
+  if (w && d > w.day) { if (game.simming) { const k = contact(w.key), Wd = WEDDINGS.find((x) => x.id === w.kind); s.family.plannedWedding = null; if (k) marry(k, Wd, w.prenup, { vows: [3, 2], guests: w.guests }); } else missedWedding(w); }
+}
+bus.on('newDay', daily);
 bus.on('newWeek', weekly);
