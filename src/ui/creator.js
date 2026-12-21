@@ -3,7 +3,9 @@ import * as O from '../data/options.js';
 import { CITIES, CITY_IDS } from '../data/cities.js';
 import { HOMES } from '../data/housing.js';
 import { defaultAppearance } from '../core/state.js';
-import { VOICES, DELIVERY, VOICE_DESC, DELIVERY_DESC, previewVoice } from '../music/vocal.js';
+import { VOICES, DELIVERY, VOICE_DESC, DELIVERY_DESC, previewVoice, vocalAvailable } from '../music/vocal.js';
+let voiceOk = null; vocalAvailable().then((v) => { voiceOk = v; if (!v) document.querySelectorAll('#creator [data-preview]').forEach((b) => { b.outerHTML = NO_VOICE; }); });
+const NO_VOICE = '<div class="hint">The AI voice isn\'t available in this view, so voices can\'t be previewed here. Your choice is still saved and used wherever the voice works.</div>';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,8 +23,8 @@ const TABS = {
     { label: 'Personality', f: { type: 'chips', key: 'personality', opts: O.PERSONALITIES.map(([k, l]) => [k, l]), src: 'p' }, hintFn: (d) => (O.PERSONALITIES.find((x) => x[0] === d.p.personality) || [])[2] },
     { label: 'Primary rap genre', f: { type: 'select', key: 'genre', opts: O.GENRES, src: 'p' }, hint: 'Your starting sound. You can add influences and change direction later.' },
     { label: 'Voice', f: { type: 'chips', key: 'voice', opts: VOICES, src: 'p' }, hintFn: (d) => `${VOICE_DESC[d.p.voice || 'buttery'] || ''} This is your demo voice in the studio: an AI voice that reads your bars over the beat (spoken, not rapped or sung). For a real performance, import a finished song.` },
-    { label: 'Delivery', f: { type: 'chips', key: 'voiceRate', opts: DELIVERY, src: 'p' }, hintFn: (d) => DELIVERY_DESC[d.p.voiceRate || '1'] },
     { label: '', f: { type: 'voicepreview' } },
+    { label: 'Delivery', f: { type: 'chips', key: 'voiceRate', opts: DELIVERY, src: 'p' }, hintFn: (d) => DELIVERY_DESC[d.p.voiceRate || '1'] },
   ] },
   start: { label: 'Start', profile: true, fields: [
     { label: 'Starting city', f: { type: 'chips', key: 'cityId', opts: CITY_IDS.map((k) => [k, CITIES[k].name]), src: 'p' }, hintFn: (d) => CITIES[d.p.cityId].scene },
@@ -86,7 +88,7 @@ function fieldHtml(f) {
     case 'swatch': return `<div class="sw">${f.colors.map((c) => `<button aria-label="${c}" data-k="${f.key}" data-src="a" data-v="${c}" class="${val(f) === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`;
     case 'slider': return `<input type="range" id="f_${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${val(f)}">${f.unit ? `<div class="hint" id="u_${f.key}">${val(f)} ${f.unit} (${Math.floor(val(f) / 30.48)}'${Math.round((val(f) / 2.54) % 12)}")</div>` : ''}`;
     case 'toggles': return `<div class="chips">${f.items.map(([k, l]) => `<button data-k="${k}" data-src="a" data-toggle="1" class="${draft.a[k] ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
-    case 'voicepreview': return `<button class="ghost" data-preview="1">▶ Hear this voice</button><div class="hint" id="vPrevMsg"></div>`;
+    case 'voicepreview': return voiceOk === false ? NO_VOICE : `<button class="ghost" data-preview="1">▶ Hear this voice</button><div class="hint" id="vPrevMsg"></div>`;
     case 'homes': return Object.entries(HOMES).map(([k, h]) => `<button class="homecard ${draft.p.homeType === k ? 'on' : ''}" data-home="${k}"><b>${esc(h.name)}</b><small>${esc(h.blurb)}<br>Start with $${h.cash.toLocaleString()} · rent $${h.rentWeekly}/week</small></button>`).join('');
     default: return '';
   }

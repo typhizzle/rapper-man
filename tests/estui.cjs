@@ -17,8 +17,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const voices = await page.$$eval('#cfields button[data-k="voice"]', (b) => b.map((x) => x.textContent));
   ok(voices.length === 4, `voice options: ${voices.join(', ')}`);
   await page.click('#cfields button[data-k="voice"][data-v="glassy"]'); await page.click('#cfields button[data-k="voiceRate"][data-v="1.2"]');
-  await page.click('#cfields button[data-preview]'); await sleep(400);
-  console.log('preview message:', await page.textContent('#vPrevMsg'));
+  // with no AI voice in this browser, the preview button is replaced by a note
+  const pre = await ev(() => ({ btn: !!document.querySelector('#cfields button[data-preview]'), note: [...document.querySelectorAll('#cfields .hint')].some((h) => /can.t be previewed/.test(h.textContent)) }));
+  ok(pre.btn || pre.note, 'voice preview button, or a note when the voice is unavailable: ' + JSON.stringify(pre));
   await page.fill('#f_artistName', 'Voice Test'); await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(800);
   const pv = await ev(() => ({ v: window.__rm.game.state.player.voice, r: window.__rm.game.state.player.voiceRate }));
   ok(pv.v === 'glassy' && pv.r === 1.2, `voice saved: ${JSON.stringify(pv)}`);
