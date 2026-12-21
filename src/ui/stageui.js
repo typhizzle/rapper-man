@@ -88,7 +88,11 @@ function showResult(b, r) {
     <div class="row"><button class="gold" data-action="close">Nice</button></div>`, () => {});
 }
 // Perform: each song on the setlist (up to 3) through the rhythm game; the show grade is the average.
+// Phones play the rhythm game Piano Tiles style; controller and keyboard keep the four-lane highway.
+const tilesMode = () => document.body.classList.contains('touch') && (game.state.settings.rhythmTiles !== false);
 export function performShow(b) {
+  // Concert minigame turned off in Settings: the show plays itself from your stage skill
+  if (game.state.settings.rhythmGame === false) { const r = shows.simShow(b); save(); ctx.afterShow && ctx.afterShow(); return showResult(b, r); }
   const s = game.state, v = shows.venue(b.venue), set = b.setlist.map((id) => s.music.songs.find((x) => x.id === id)).filter(Boolean).slice(0, 3);
   const grades = [];
   const next = (k) => {
@@ -98,7 +102,7 @@ export function performShow(b) {
       const r = shows.liveResult(b, grade); save(); ctx.afterShow && ctx.afterShow(); return showResult(b, { ...r, grade, live: true });
     }
     const x = set[k];
-    runStage({ song: x, beat: music.beatOf(x), title: `${x.title} (${k + 1}/${set.length})`, venue: `${v.name} · ${CITIES[b.cityId].name} · ${fmt(b.sold)} people`, easy: !!s.settings.rhythmEasy, difficulty: s.settings.rhythmDiff || 'normal', seconds: set.length > 1 ? 45 : 60,
+    runStage({ song: x, beat: music.beatOf(x), title: `${x.title} (${k + 1}/${set.length})`, venue: `${v.name} · ${CITIES[b.cityId].name} · ${fmt(b.sold)} people`, easy: !!s.settings.rhythmEasy, tiles: tilesMode(), difficulty: s.settings.rhythmDiff || 'normal', seconds: set.length > 1 ? 45 : 60,
       onDone: (res) => { grades.push(res); if (res.quit) return next(set.length); next(k + 1); } });
   };
   next(0);
@@ -106,7 +110,7 @@ export function performShow(b) {
 // Rehearse any released song at home or the studio (no crowd, no pay).
 export function rehearse(x) {
   const s = game.state;
-  runStage({ song: x, beat: music.beatOf(x), title: `${x.title} — rehearsal`, venue: 'Practice', easy: !!s.settings.rhythmEasy, difficulty: s.settings.rhythmDiff || 'normal', seconds: 45, onDone: (r) => { if (r.quit) return; const d = cal.dayIndex(); s.career.rehDay = s.career.rehDay === d ? d : (s.career.rehN = 0, d); s.career.rehN = (s.career.rehN || 0) + 1; if (s.career.rehN > 3) return toast(`Rehearsal: ${r.grade} (${r.pct}%). You've practiced enough today; rest and come back tomorrow.`, 4000); s.career.skill = Math.min(1, (s.career.skill || 0.3) + (r.pct > 70 ? 0.004 : 0.002)); save(); toast(`Rehearsal: ${r.grade} (${r.pct}%). Your stage skill improves a little.`, 4000); } });
+  runStage({ song: x, beat: music.beatOf(x), title: `${x.title} — rehearsal`, venue: 'Practice', easy: !!s.settings.rhythmEasy, tiles: tilesMode(), difficulty: s.settings.rhythmDiff || 'normal', seconds: 45, onDone: (r) => { if (r.quit) return; const d = cal.dayIndex(); s.career.rehDay = s.career.rehDay === d ? d : (s.career.rehN = 0, d); s.career.rehN = (s.career.rehN || 0) + 1; if (s.career.rehN > 3) return toast(`Rehearsal: ${r.grade} (${r.pct}%). You've practiced enough today; rest and come back tomorrow.`, 4000); s.career.skill = Math.min(1, (s.career.skill || 0.3) + (r.pct > 70 ? 0.004 : 0.002)); save(); toast(`Rehearsal: ${r.grade} (${r.pct}%). Your stage skill improves a little.`, 4000); } });
 }
 
 // ---------------- videos ----------------

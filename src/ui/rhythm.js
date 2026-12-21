@@ -3,6 +3,8 @@
 // actual song: for beats made in the game, from its drums/chords/melody; for imported MP3/WAV
 // files, from onsets detected in the audio itself. The song plays while its lyrics scroll.
 // Easy mode (a setting): any button hits any lane; only timing matters.
+// On phones (opts.tiles) it plays like Piano Tiles: four columns, tiles slide down, tap the column
+// as its tile reaches the line at the bottom.
 import { compose, beatPlayer, audioContext, stopAll } from '../music/beats.js';
 import { getAudio } from '../music/audiostore.js';
 import { esc } from './panels.js';
@@ -61,13 +63,13 @@ function tidy(notes) { notes.sort((a, b) => a.t - b.t); const out = []; for (con
 export async function runStage(opts) {
   if (active) return;
   const seconds = opts.seconds || 60, diff = opts.difficulty || 'normal';
-  const el = $('stage'); el.classList.remove('hidden');
+  const el = $('stage'); el.classList.remove('hidden'); el.classList.toggle('tiles', !!opts.tiles);
   el.innerHTML = `<canvas id="stCanvas"></canvas><div id="stHud"><div><b>${esc(opts.title || '')}</b><small>${esc(opts.venue || '')}</small></div><div id="stScore">0</div></div>
     <div id="stLyric"></div><div id="stMsg">Get ready…</div>
-    <div id="stPads">${LANES.map(([b, k, c], i) => `<button data-lane="${i}" style="--c:${c}">${b}<small>${k}</small></button>`).join('')}</div>
+    ${opts.tiles ? '' : `<div id="stPads">${LANES.map(([b, k, c], i) => `<button data-lane="${i}" style="--c:${c}">${b}<small>${k}</small></button>`).join('')}</div>`}
     <button id="stQuit" class="ghost">Stop performing</button>`;
   const cv = $('stCanvas'), g = cv.getContext('2d');
-  active = { notes: [], score: 0, combo: 0, best: 0, hits: 0, judged: 0, pts: 0, hype: 0.5, flash: [0, 0, 0, 0], msg: '', msgT: 0, done: false, easy: !!opts.easy, stray: 0 };
+  active = { notes: [], score: 0, combo: 0, best: 0, hits: 0, judged: 0, pts: 0, hype: 0.5, flash: [0, 0, 0, 0], msg: '', msgT: 0, done: false, easy: !!opts.easy, stray: 0, tiles: !!opts.tiles };
   const A = active;
   // Lyrics: one line per bar of the song.
   const lines = []; for (const sec of opts.song.sections || []) for (const b of sec.bars) if (String(b).trim()) lines.push(String(b).trim());
@@ -112,6 +114,8 @@ export async function runStage(opts) {
   A.key = (e) => { const l = KEYS[e.code]; if (l != null && !e.repeat) { e.preventDefault(); e.stopPropagation(); hit(l); } };
   addEventListener('keydown', A.key, true);
   el.querySelectorAll('[data-lane]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); hit(Number(b.dataset.lane)); }));
+  // tiles: tap anywhere in a column (several fingers at once work)
+  if (A.tiles) cv.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); hit(Math.max(0, Math.min(3, Math.floor((e.clientX - r.left) / r.width * 4)))); });
   $('stQuit').onclick = () => finish(true);
   const padPrev = [];
   const finish = (quit) => {
@@ -125,6 +129,39 @@ export async function runStage(opts) {
     $('stLyric').textContent = '';
     $('stDone').onclick = () => { el.classList.add('hidden'); el.innerHTML = ''; active = null; opts.onDone && opts.onDone(res); };
   };
+  // Piano Tiles look: flat columns, tall tiles falling to a line near the bottom
+  const LOOK = 1.6;   // seconds a tile takes to fall from the top to the line
+  const drawTiles = (W, H, t) => {
+    const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, `rgba(${40 + A.hype * 120},14,${70 - A.hype * 30},1)`); grd.addColorStop(1, '#0a0406'); g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    const cw = W / 4, lineY = H * 0.84, topY = H * 0.13, tileH = Math.max(H * 0.11, 60 * devicePixelRatio);
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = A.flash[i] > 0 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.03)'; g.fillRect(i * cw, 0, cw, H);
+      if (i) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(i * cw - 1, 0, 2 * devicePixelRatio, H); }
+      A.flash[i] = Math.max(0, A.flash[i] - 0.016);
+    }
+    // the line you tap on
+    g.fillStyle = 'rgba(255,210,63,.85)'; g.fillRect(0, lineY - 2 * devicePixelRatio, W, 4 * devicePixelRatio);
+    for (const nt of A.notes) {
+      const dt = nt.t - t; if (dt > LOOK) break;
+      if (nt.hit !== null && nt.hit > 0) { if (dt > -0.15) { const y = lineY - (dt / LOOK) * (lineY - topY); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(nt.lane * cw + 4, y - tileH, cw - 8, tileH); } continue; }
+      if (dt < -WIN.good && nt.hit === null) { nt.hit = 0; A.judged++; A.combo = 0; A.hype = Math.max(0, A.hype - 0.03); A.msg = 'MISS'; A.msgT = 0.3; continue; }
+      if (dt < -0.3) continue;
+      const y = lineY - (dt / LOOK) * (lineY - topY);   // tile's bottom edge reaches the line on the beat
+      const x0 = nt.lane * cw + 4 * devicePixelRatio, w = cw - 8 * devicePixelRatio;
+      g.fillStyle = nt.hit === 0 ? 'rgba(120,120,120,.6)' : LANES[nt.lane][2];
+      g.beginPath(); g.roundRect ? g.roundRect(x0, y - tileH, w, tileH, 10 * devicePixelRatio) : g.rect(x0, y - tileH, w, tileH); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0, y - 8 * devicePixelRatio, w, 8 * devicePixelRatio);
+    }
+    // hype meter along the bottom
+    g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(0, H - 8 * devicePixelRatio, W, 8 * devicePixelRatio);
+    g.fillStyle = A.hype > 0.66 ? '#2ad17a' : A.hype > 0.33 ? '#ffd23f' : '#ff4a4a'; g.fillRect(0, H - 8 * devicePixelRatio, W * A.hype, 8 * devicePixelRatio);
+    $('stScore').textContent = `${A.score.toLocaleString('en-US')}  ×${1 + Math.min(3, Math.floor(A.combo / 10))}  combo ${A.combo}`;
+    if (!A.done) {
+      if (t < 0) $('stMsg').textContent = `Get ready… ${Math.ceil(-t)}`; else { $('stMsg').textContent = A.msgT > 0 ? A.msg : ''; A.msgT -= 0.016; }
+      if (lines.length && t >= 0 && A.barDur) $('stLyric').textContent = lines[Math.floor(t / A.barDur) % lines.length];
+      if (t > A.total + 0.6) finish(false);
+    }
+  };
   const draw = () => {
     if (!active || A !== active) return;
     const W = cv.width = cv.clientWidth * devicePixelRatio, H = cv.height = cv.clientHeight * devicePixelRatio, t = now();
@@ -132,6 +169,7 @@ export async function runStage(opts) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) { if (!p) continue; for (let i = 0; i < 4; i++) { const b = !!(p.buttons[i] && p.buttons[i].pressed); if (b && !padPrev[i]) hit(i); padPrev[i] = b; } break; }
     g.clearRect(0, 0, W, H);
+    if (A.tiles) { drawTiles(W, H, t); return requestAnimationFrame(draw); }
     // crowd glow
     const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, `rgba(${80 + A.hype * 150},20,${120 - A.hype * 60},1)`); grd.addColorStop(1, '#0a0406'); g.fillStyle = grd; g.fillRect(0, 0, W, H);
     // highway in perspective

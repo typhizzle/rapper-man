@@ -57,6 +57,7 @@ import { initCarsUi, openDealer, openGas, openMechanic } from './ui/carsui.js';
 import { ensureGarage } from './systems/garage.js';
 import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
+import { VOICES, DELIVERY, VOICE_DESC, previewVoice } from './music/vocal.js';
 import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, initPanels, esc } from './ui/panels.js';
 
 const $ = (id) => document.getElementById(id);
@@ -666,7 +667,7 @@ function openInventory() {
   });
 }
 function openMenu(view = 'main') {
-  const s = game.state, p = s.player;
+  const s = game.state, p = s.player, vg = p.voiceGender || (p.appearance && p.appearance.gender === 'female' ? 'female' : 'male');
   const genre = (GENRES.find((g) => g[0] === p.genre) || [])[1], pers = (PERSONALITIES.find((x) => x[0] === p.personality) || [])[1];
   const views = {
     main: `<h2>${esc(p.artistName)}</h2><p>Slot ${currentSlot()} · ${cal.playerAge()} years old · ${esc(pers)} · ${esc(genre)} · ${esc(R.theme.name)}</p>
@@ -681,7 +682,13 @@ function openMenu(view = 'main') {
     money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth <b>${money(life.netWorth().total)}</b> (property equity ${money(life.netWorth().property)}, businesses ${money(life.netWorth().business)}) · Bills about ${money(life.weeklyBills())}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     settings: `<h2>Settings</h2><div class="list">
       <div class="item"><div><b>Graphics quality</b><small>Now: ${R.quality}${s.settings.quality === 'auto' ? ' (auto)' : ''}</small></div><div class="chips">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-action="q" data-q="${q}" class="${s.settings.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
+      <div class="item"><div><b>Concert minigame</b><small>Play your shows in the rhythm game (on phones it plays like Piano Tiles; controller A/B/X/Y; keyboard D/F/J/K). Off: shows play themselves from your stage skill.</small></div><button data-action="rGame">${s.settings.rhythmGame === false ? 'Off' : 'On'}</button></div>
       <div class="item"><div><b>Concert rhythm game: easy mode</b><small>Any button hits any lane; only timing matters.</small></div><button data-action="rEasy">${s.settings.rhythmEasy ? 'On' : 'Off'}</button></div>
+      <div class="item col"><div><b>Your voice</b><small>The demo voice that reads your bars in the studio. ${esc(VOICE_DESC[p.voice || 'buttery'] || '')}</small></div>
+        <div class="chips">${VOICES.map(([k, l]) => `<button class="${(p.voice || 'buttery') === k ? 'on' : ''}" data-action="vVoice" data-v="${k}">${l}</button>`).join('')}</div>
+        <div class="chips">${[['male', 'Male'], ['female', 'Female']].map(([k, l]) => `<button class="${vg === k ? 'on' : ''}" data-action="vGender" data-v="${k}">${l} voice</button>`).join('')}</div>
+        <div class="chips">${DELIVERY.map(([k, l]) => `<button class="${String(p.voiceRate || 1) === k ? 'on' : ''}" data-action="vRate" data-v="${k}">${l}</button>`).join('')}</div>
+        <div class="chips"><button data-action="vHear">▶ Hear this voice</button></div><div class="hint" id="vSetMsg"></div></div>
       <div class="item"><div><b>Rhythm game difficulty</b><small>How many notes come at you</small></div><div class="chips">${['easy', 'normal', 'hard'].map((q) => `<button data-action="rDiff" data-q="${q}" class="${(s.settings.rhythmDiff || 'normal') === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
       <div class="item"><div><b>Mobile auto-fire</b><small>On phones, your gun fires by itself when the crosshair is on someone shooting at you (like Fortnite mobile).</small></div><button data-action="afire">${s.settings.autoFire !== false ? 'On' : 'Off'}</button></div>
       <div class="item"><div><b>Always show sight circles</b><small>Show who can see you even when you're not armed or wanted.</small></div><button data-action="rings">${s.settings.alwaysRings ? 'On' : 'Off'}</button></div>
@@ -699,6 +706,11 @@ function openMenu(view = 'main') {
     if (act === 'industry') return openIndustry();
     if (act === 'phone') return life.openPhone(ds.app);
     if (act === 'q') { s.settings.quality = ds.q; applyQuality(); return openMenu('settings'); }
+    if (act === 'rGame') { s.settings.rhythmGame = s.settings.rhythmGame === false; return openMenu('settings'); }
+    if (act === 'vVoice') { s.player.voice = ds.v; saveNow('voice'); return openMenu('settings'); }
+    if (act === 'vGender') { s.player.voiceGender = ds.v; saveNow('voice'); return openMenu('settings'); }
+    if (act === 'vRate') { s.player.voiceRate = Number(ds.v); saveNow('voice'); return openMenu('settings'); }
+    if (act === 'vHear') { const m = document.getElementById('vSetMsg'); previewVoice(s.player.voice || 'buttery', Number(s.player.voiceRate || 1), s.player.artistName, s.player.voiceGender || 'male').catch((e) => { if (m) m.textContent = e.message || 'The voice could not play.'; }); return; }
     if (act === 'rEasy') { s.settings.rhythmEasy = !s.settings.rhythmEasy; return openMenu('settings'); }
     if (act === 'rDiff') { s.settings.rhythmDiff = ds.q; return openMenu('settings'); }
     if (act === 'afire') { s.settings.autoFire = s.settings.autoFire === false; return openMenu('settings'); }
