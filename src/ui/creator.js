@@ -3,7 +3,7 @@ import * as O from '../data/options.js';
 import { CITIES, CITY_IDS } from '../data/cities.js';
 import { HOMES } from '../data/housing.js';
 import { defaultAppearance } from '../core/state.js';
-import { VOICES, DELIVERY, previewVoice } from '../music/vocal.js';
+import { VOICES, DELIVERY, VOICE_DESC, DELIVERY_DESC, previewVoice } from '../music/vocal.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,8 +20,8 @@ const TABS = {
     { label: 'Starting age', f: { type: 'number', key: 'age', src: 'p', min: 13, max: 99 }, hint: '18 is recommended, but any age works. Everyone starts unknown, broke and unsigned.' },
     { label: 'Personality', f: { type: 'chips', key: 'personality', opts: O.PERSONALITIES.map(([k, l]) => [k, l]), src: 'p' }, hintFn: (d) => (O.PERSONALITIES.find((x) => x[0] === d.p.personality) || [])[2] },
     { label: 'Primary rap genre', f: { type: 'select', key: 'genre', opts: O.GENRES, src: 'p' }, hint: 'Your starting sound. You can add influences and change direction later.' },
-    { label: 'Voice', f: { type: 'chips', key: 'voice', opts: VOICES, src: 'p' }, hint: 'Your demo-vocal voice in the studio: an AI voice that reads your bars over the beat (spoken, not rapped or sung). For a real performance, import a finished song.' },
-    { label: 'Delivery', f: { type: 'chips', key: 'voiceRate', opts: DELIVERY, src: 'p' } },
+    { label: 'Voice', f: { type: 'chips', key: 'voice', opts: VOICES, src: 'p' }, hintFn: (d) => `${VOICE_DESC[d.p.voice || 'buttery'] || ''} This is your demo voice in the studio: an AI voice that reads your bars over the beat (spoken, not rapped or sung). For a real performance, import a finished song.` },
+    { label: 'Delivery', f: { type: 'chips', key: 'voiceRate', opts: DELIVERY, src: 'p' }, hintFn: (d) => DELIVERY_DESC[d.p.voiceRate || '1'] },
     { label: '', f: { type: 'voicepreview' } },
   ] },
   start: { label: 'Start', profile: true, fields: [

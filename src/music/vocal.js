@@ -3,6 +3,14 @@
 import { beatPlayer } from './beats.js';
 
 export const VOICES = [['buttery', 'Buttery'], ['airy', 'Airy'], ['glassy', 'Glassy'], ['rounded', 'Rounded']];
+// What each name is going for. Tap "Hear this voice" to judge for yourself.
+export const VOICE_DESC = {
+  buttery: 'Smooth and warm, easy on the ear. Good for melodic and laid-back songs.',
+  airy: 'Light and breathy, softer edges. Good for emo, melodic and late-night songs.',
+  glassy: 'Clear and bright, every word cuts through. Good for lyrical and fast songs.',
+  rounded: 'Full and mellow, a fuller low end. Good for old-school and heavier beats.',
+};
+export const DELIVERY_DESC = { '0.85': 'Slower, relaxed read.', '1': 'Normal speed.', '1.2': 'Quicker read, for faster flows.' };
 let ttsP = null;
 function tts() { if (!ttsP) ttsP = (window.claude && window.claude.use ? window.claude.use('tts') : Promise.resolve(null)).catch(() => null); return ttsP; }
 export async function vocalAvailable() { return !!(await tts()); }
