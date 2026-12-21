@@ -33,7 +33,7 @@ export function openStudio(place, ctx) {
   vocalAvailable().then((v) => { caps.vocal = v; if (ui.view === 'edit' || ui.view === 'listen') render(); });
   render();
 }
-const placeName = () => ({ home: 'Home setup', block: ui.theme.studios.block, pro: ui.theme.studios.pro, phone: 'On your phone' }[ui.place]);
+const placeName = () => ({ home: 'Home setup', block: ui.theme.studios.block, pro: ui.theme.studios.pro, phone: 'On your phone' }[ui.place] || 'On your phone');
 const recordHere = () => (ui.place === 'phone' ? null : ui.place === 'home' ? (music.hasGear() ? 'home' : null) : ui.place);
 const TABS = [['songs', 'Songs'], ['beats', 'Beats'], ['release', 'Release'], ['beef', 'Beef'], ['career', 'Career'], ['genres', 'Genres'], ['sim', 'Sim time']];
 

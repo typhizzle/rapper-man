@@ -42,6 +42,9 @@ const APPS = [
 ];
 export function openPhone(app = 'home', arg) {
   const s = game.state; rel.ensureSocial(s);
+  if (app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
+  if (app === 'videos') return stage.openVideos();
+  if (app === 'awards') return stage.openAwards();
   const views = { home: phoneHome, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family, wedplan, wedding, garage: () => cars.garageView() };
   const v = (views[app] || phoneHome)(arg);
   openPanel(`<div class="phone">${v.html}</div>`, (act, ds, el) => {
@@ -51,7 +54,7 @@ export function openPhone(app = 'home', arg) {
     if (act === 'app') return openPhone(ds.app, ds.arg);
     if (act === 'ext') { closePanel(); return ctx[ds.fn] && ctx[ds.fn](); }
     v.on && v.on(act, ds, el);
-  }, null, { wide: app !== 'home' });
+  }, null, { wide: app !== 'home', plain: true });
 }
 function phoneHome() {
   const s = game.state, p = rel.partner();

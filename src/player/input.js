@@ -1,3 +1,4 @@
+import { uiActive } from '../ui/padnav.js';
 // One input layer for keyboard + mouse, gamepad and touch. Game code reads `input.move`, `input.look`, and action flags.
 export const input = {
   move: { x: 0, y: 0 },     // -1..1, y = forward
@@ -75,6 +76,8 @@ function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) {
     if (!p) continue;
+    // a menu owns the controller: remember button states so nothing fires when it closes
+    if (uiActive()) { p.buttons.forEach((b, i) => { padPrev[i] = !!(b && b.pressed); }); input.device = 'gamepad'; return null; }
     const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
     const lx = dz(p.axes[0] || 0), ly = dz(p.axes[1] || 0), rx = dz(p.axes[2] || 0), ry = dz(p.axes[3] || 0);
     const btn = (i) => !!(p.buttons[i] && p.buttons[i].pressed);

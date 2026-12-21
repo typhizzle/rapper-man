@@ -77,6 +77,7 @@ button:disabled{opacity:.4;cursor:default}
 #prompt kbd{background:var(--gold);color:var(--ink);border-radius:6px;padding:1px 8px;margin-right:8px;font-family:inherit}
 
 .estlist{display:flex;flex-direction:column;gap:8px;margin:10px 0}.estopt{text-align:left;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.estopt:hover{border-color:#ffd23f;background:rgba(255,210,63,.1)}.estopt b{display:block;font-size:16px;color:#ffd23f}.estopt small{opacity:.85}
+.padfocus{outline:3px solid #ffd23f!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,210,63,.25)!important}
 #savestat{position:absolute;left:14px;bottom:10px;font-size:12px;opacity:.85;text-shadow:0 1px 2px #000}
 #toasts{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
 .toast{background:rgba(26,10,14,.9);border-left:4px solid var(--gold);padding:8px 14px;border-radius:8px;font-weight:600;animation:tin .25s ease}
@@ -97,6 +98,7 @@ button:disabled{opacity:.4;cursor:default}
 #panel select,#panel input[type=text],#panel input:not([type]){min-height:36px;background:var(--wine2);color:var(--cream);border:2px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:14px;max-width:100%;-webkit-user-select:text;user-select:text}#panel select option{background:var(--wine2);color:var(--cream)}
 #panel .statcard{background:var(--wine2);border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px}#panel label{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
 #panel .item{flex-wrap:wrap}#panel .item>div{flex:1 1 170px}
+#panel .item.col>div{flex:0 0 auto}
 .mapwrap{position:relative;width:min(520px,100%);aspect-ratio:1;margin:8px auto 0}
 .mapwrap canvas{width:100%;height:100%;border-radius:12px}
 .mapwrap .dlabel{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
@@ -252,6 +254,28 @@ body.touch #drivehud{bottom:auto;top:64px}body.touch #drivehud .k{display:none}
 #deathscreen{position:absolute;inset:0;background:radial-gradient(circle,#2a0008,#000);display:flex;align-items:center;justify-content:center;z-index:60;color:#f6efe6;text-align:center}
 #deathscreen h1{font:800 64px/1 system-ui;color:#c8102e;margin:0 0 10px}
 body.touch #combathud{bottom:34px;top:auto;left:10px;min-width:150px}
+
+/* phones: keep prompts clear of the touch buttons */
+body.touch #prompt{left:12px;transform:none;bottom:40px;max-width:calc(100% - 160px)}
+body.touch #drivehud{top:auto;bottom:auto;top:104px;left:auto;right:10px;transform:scale(.8);transform-origin:top right}
+/* phones held sideways (short screens) */
+@media (orientation:landscape) and (max-height:520px){
+  #title{place-items:start center;padding:14px}#title .wrap{gap:10px}#title h1{font-size:56px;text-shadow:4px 4px 0 var(--red)}#title .tag{font-size:14px}#title .btns button{height:42px}
+  #creator{grid-template-columns:minmax(0,1fr) 34%;grid-template-rows:minmax(0,1fr)}
+  #creator .side{grid-row:1;grid-column:1;border-top:0;border-right:1px solid var(--line)}
+  #creator header{padding:8px 12px 2px}#creator header h2{font-size:22px}
+  #hudbtns{top:84px;gap:4px}#hudbtns button{min-height:28px;font-size:12px;padding:0 8px}
+  #hud .tl .time,#hud .cash{font-size:20px}
+  #minimap{width:104px;height:104px}
+  #tbtns{bottom:10px;right:128px;grid-template-columns:repeat(4,52px);gap:6px}
+  #tbtns button{width:52px;height:52px;font-size:11px}
+  body.touch #drivehud{top:6px;right:auto;left:50%;transform:translateX(-50%) scale(.75);transform-origin:top center}
+  body.touch #prompt{left:108px;bottom:10px;max-width:calc(100% - 480px);font-size:13px;padding:8px 10px}
+  #toasts{bottom:auto;top:70px;left:50%;width:min(420px,calc(100% - 300px))}
+  #task{bottom:auto;top:10px}
+  #wanted{top:84px}
+  #dialog{bottom:6px;padding:8px 12px}#dialog .say{font-size:14px;margin:4px 0 6px}
+}
 </style>
 </head>
 <body>

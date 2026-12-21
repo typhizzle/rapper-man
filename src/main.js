@@ -47,6 +47,7 @@ import * as drive from './world/driving.js';
 import * as street from './world/street.js';
 import * as cui from './ui/crimeui.js';
 import * as est from './systems/established.js';
+import { pollMenus } from './ui/padnav.js';
 import * as cb from './systems/combat.js';
 import * as crime from './systems/crime.js';
 import * as lifestyle from './systems/lifestyle.js';
@@ -112,7 +113,8 @@ function applyQuality() {
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.clearViewOffset();
   if (R.mode === 'creator') {
-    if (w > 760) camera.setViewOffset(w, h, -Math.min(440, w * 0.4) / 2, 0, w, h);
+    if (w > h && h <= 520) camera.setViewOffset(w, h, -(w * 0.66) / 2, 0, w, h); // phone sideways: form on the left 66%
+    else if (w > 760) camera.setViewOffset(w, h, -Math.min(440, w * 0.4) / 2, 0, w, h);
     else camera.setViewOffset(w, h, 0, (h - h * 0.38) / 2, w, h);
   }
   camera.updateProjectionMatrix();
@@ -751,6 +753,7 @@ function frame() {
   const rawDt = clock.getDelta();
   const dt = Math.min(0.05, rawDt);                 // physics/animation step
   const clockDt = Math.min(1, rawDt);               // game clock follows real time even on slow devices
+  pollMenus();
   updateInput(dt);
   if (R.mode === 'creator') {
     if (cDrag == null) cYaw += dt * 0.4;
@@ -844,7 +847,8 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo }; // test hook
+  window.__rm = { R, game, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
+  open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();

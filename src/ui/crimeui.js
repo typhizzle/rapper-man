@@ -121,7 +121,7 @@ export function stashAction(a, ds, publicPlace) {
 export function openCourt(list, done) {
   const sent = crime.sentenceFor(list);
   openPanel(`<h2>⚖️ County Court</h2>
-    ${list.length ? `<p>You're charged with:</p><div class="list">${list.map((k) => `<div class="item"><div><b>${esc(crime.CRIMES[k.type].name)}</b><small>${k.cop ? 'police witness' : `${k.evidence} witness statement${k.evidence === 1 ? '' : 's'}`}${k.victim && k.victim.famous ? ' · high-profile victim' : ''}</small></div></div>`).join('')}</div>
+    ${list.length ? `<p>You're charged with:</p><div class="list">${list.map((k) => `<div class="item"><div><b>${esc(crime.CRIMES[k.type].name)}</b><small>${k.cop ? 'police witness' : `${k.evidence || 0} witness statement${k.evidence === 1 ? '' : 's'}`}${k.victim && k.victim.famous ? ' · high-profile victim' : ''}</small></div></div>`).join('')}</div>
       <p class="muted">If convicted: ${sent.days ? `about ${crime.fmtDays(sent.days)} in prison` : 'a fine and probation'}${sent.fine ? ` + ${money(sent.fine)} in fines` : ''}. A guilty plea halves the time.</p>
       <div class="list">${Object.entries(crime.LAWYERS).map(([id, L]) => `<div class="item"><div><b>${L.name}</b><small>${L.cost ? money(L.cost) : 'free'} · ${Math.round((1 - L.convict) * 100)}% base chance to beat it</small></div><button data-action="trial" data-l="${id}">Go to trial</button></div>`).join('')}</div>
       <div class="row"><button data-action="plea">Plead guilty (half the time)</button></div>`
