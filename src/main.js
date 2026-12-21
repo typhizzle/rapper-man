@@ -46,6 +46,7 @@ import { runRestaurant, runRetail, miniOpen } from './ui/minigames.js';
 import * as drive from './world/driving.js';
 import * as street from './world/street.js';
 import * as cui from './ui/crimeui.js';
+import * as est from './systems/established.js';
 import * as cb from './systems/combat.js';
 import * as crime from './systems/crime.js';
 import * as lifestyle from './systems/lifestyle.js';
@@ -154,7 +155,15 @@ $('slots').addEventListener('click', (e) => {
   const n = Number(b.dataset.slot);
   if (b.dataset.do === 'continue') { setSlot(n); startGame(slotSaves[n].s); return; }
   if (slotSaves[n] && !(armed.n === n && Date.now() - armed.t < 4000)) { armed = { n, t: Date.now() }; renderSlots(); setTimeout(() => { if (R.mode === 'title') renderSlots(); }, 4100); return; }
-  armed = { n: 0, t: 0 }; setSlot(n); startCreator();
+  armed = { n: 0, t: 0 }; setSlot(n);
+  if (!est.unlocked(Object.values(slotSaves))) { R.pendingEst = null; startCreator(); return; }
+  // Established Rapper Mode is unlocked: pick how this career starts.
+  openPanel(`<h2>New career</h2><p>You've reached the top 5 rappers in a save, so you can start this one already established.</p>
+    <div class="estlist"><button class="estopt" data-action="est" data-id=""><b>Standard</b><small>Start unknown with nothing, the way everyone starts.</small></button>
+    ${est.EST_LEVELS.map((L) => `<button class="estopt" data-action="est" data-id="${L.id}"><b>${L.name}</b><small>${L.blurb} About ${L.years} years in, level ${L.level[0]}–${L.level[1]}.</small></button>`).join('')}</div>
+    <div class="row"><button class="ghost" data-action="close">Cancel</button></div>`, (act, ds) => {
+    if (act !== 'est') return; R.pendingEst = ds.id || null; closePanel(); startCreator();
+  });
 });
 $('btnImport').addEventListener('click', () => openImport(true));
 
@@ -187,6 +196,11 @@ function startCreator(editMode = false) {
       archiveCurrentSave();
       const home = HOMES[profile.homeType];
       const s = newGameState({ ...profile, appearance, cash: home.cash });
+      if (R.pendingEst) { est.applyEstablished(s, R.pendingEst); const L = est.levelInfo(R.pendingEst); R.pendingEst = null;
+        startGame(s); saveNow('new');
+        toast(`Welcome back to ${CITIES[s.cityId].name}, ${s.player.artistName}. ${L.years} years in, ${L.name}.`, 5000);
+        toast('Your catalogue, deal, home and cars are set. Open Music (N) or Phone (P) to see where your career stands.', 6000);
+        return; }
       startGame(s); saveNow('new');
       toast(`Welcome to ${CITIES[s.cityId].name}, ${s.player.artistName}.`, 5000);
       toast('Nobody knows your name yet. Open Music (N) to write your first song, or grab a day job (J on the map) to pay rent.', 6000);

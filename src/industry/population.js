@@ -71,6 +71,7 @@ export const namedIdOf = (name) => NAMED_BY_NAME.get(String(name).toLowerCase())
 export const namedInfo = (id) => NAMED[id] || null;
 
 // Id layout: [named rap][named non-rap][generated rap][generated non-rap]
+export const GEN_RAP0_ID = NAMED_COUNT;
 const GEN_RAP0 = NAMED_COUNT, GEN_RAP = RAP_COUNT - NAMED_RAP;
 const GEN_NR0 = GEN_RAP0 + GEN_RAP, GEN_NR = NONRAP_COUNT - (NAMED_COUNT - NAMED_RAP);
 export const isRapper = (id) => id < NAMED_RAP || (id >= GEN_RAP0 && id < GEN_NR0);
@@ -196,6 +197,8 @@ export function genreOf(W, id) {
   const b = blockFor(id); if (b.sp.lock) return b.sp.lock;
   return pickCum(isRapper(id) ? RAP_CUM : NONRAP_CUM, u01(W.seed, id, 31));
 }
+// The genre an artist has in every save (owner's artists, genre-flavored names), or null if it varies.
+export function fixedGenreOf(id) { const n = namedInfo(id); if (n) return n.genres[0]; return blockFor(id).sp.lock || null; }
 export function secondaryGenres(W, id) {
   const n = namedInfo(id); if (n) return n.genres.slice(1);
   const g = genreOf(W, id), out = [], rap = isRapper(id);

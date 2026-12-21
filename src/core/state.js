@@ -24,6 +24,8 @@ export function newGameState(profile) {
       artistName: profile.artistName,
       age: profile.age,
       personality: profile.personality,
+      voice: profile.voice || 'buttery',
+      voiceRate: Number(profile.voiceRate) || 1,
       genre: profile.genre,
       appearance: profile.appearance,
       location: 'interior:home',       // 'city' or 'interior:<id>'

@@ -3,6 +3,7 @@ import * as O from '../data/options.js';
 import { CITIES, CITY_IDS } from '../data/cities.js';
 import { HOMES } from '../data/housing.js';
 import { defaultAppearance } from '../core/state.js';
+import { VOICES, DELIVERY, previewVoice } from '../music/vocal.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +20,9 @@ const TABS = {
     { label: 'Starting age', f: { type: 'number', key: 'age', src: 'p', min: 13, max: 99 }, hint: '18 is recommended, but any age works. Everyone starts unknown, broke and unsigned.' },
     { label: 'Personality', f: { type: 'chips', key: 'personality', opts: O.PERSONALITIES.map(([k, l]) => [k, l]), src: 'p' }, hintFn: (d) => (O.PERSONALITIES.find((x) => x[0] === d.p.personality) || [])[2] },
     { label: 'Primary rap genre', f: { type: 'select', key: 'genre', opts: O.GENRES, src: 'p' }, hint: 'Your starting sound. You can add influences and change direction later.' },
-    { label: 'Voice', f: { type: 'note' }, hint: 'Voice options are not available: the game has no voice synthesis or microphone recording. Vocals will come from songs you import (Phase 2).' },
+    { label: 'Voice', f: { type: 'chips', key: 'voice', opts: VOICES, src: 'p' }, hint: 'Your demo-vocal voice in the studio: an AI voice that reads your bars over the beat (spoken, not rapped or sung). For a real performance, import a finished song.' },
+    { label: 'Delivery', f: { type: 'chips', key: 'voiceRate', opts: DELIVERY, src: 'p' } },
+    { label: '', f: { type: 'voicepreview' } },
   ] },
   start: { label: 'Start', profile: true, fields: [
     { label: 'Starting city', f: { type: 'chips', key: 'cityId', opts: CITY_IDS.map((k) => [k, CITIES[k].name]), src: 'p' }, hintFn: (d) => CITIES[d.p.cityId].scene },
@@ -60,7 +63,7 @@ let draft = null, mode = 'new', tab = 'identity', cb = {};
 
 export function openCreator(opts) {
   mode = opts.mode; cb = opts;
-  draft = { p: opts.profile ? { ...opts.profile } : { artistName: '', age: 18, personality: 'hustler', genre: 'trap', cityId: 'houston', homeType: 'apartment' }, a: { ...(opts.appearance || defaultAppearance()) } };
+  draft = { p: opts.profile ? { ...opts.profile } : { artistName: '', age: 18, personality: 'hustler', genre: 'trap', cityId: 'houston', homeType: 'apartment', voice: 'buttery', voiceRate: '1' }, a: { ...(opts.appearance || defaultAppearance()) } };
   tab = mode === 'new' ? 'identity' : 'body';
   $('creatorTitle').textContent = mode === 'new' ? 'Create your artist' : 'Change your look';
   $('cDone').textContent = mode === 'new' ? 'Start career' : 'Save look';
@@ -83,6 +86,7 @@ function fieldHtml(f) {
     case 'swatch': return `<div class="sw">${f.colors.map((c) => `<button aria-label="${c}" data-k="${f.key}" data-src="a" data-v="${c}" class="${val(f) === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`;
     case 'slider': return `<input type="range" id="f_${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${val(f)}">${f.unit ? `<div class="hint" id="u_${f.key}">${val(f)} ${f.unit} (${Math.floor(val(f) / 30.48)}'${Math.round((val(f) / 2.54) % 12)}")</div>` : ''}`;
     case 'toggles': return `<div class="chips">${f.items.map(([k, l]) => `<button data-k="${k}" data-src="a" data-toggle="1" class="${draft.a[k] ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+    case 'voicepreview': return `<button class="ghost" data-preview="1">▶ Hear this voice</button><div class="hint" id="vPrevMsg"></div>`;
     case 'homes': return Object.entries(HOMES).map(([k, h]) => `<button class="homecard ${draft.p.homeType === k ? 'on' : ''}" data-home="${k}"><b>${esc(h.name)}</b><small>${esc(h.blurb)}<br>Start with $${h.cash.toLocaleString()} · rent $${h.rentWeekly}/week</small></button>`).join('');
     default: return '';
   }
@@ -122,6 +126,7 @@ export function initCreatorEvents() {
   $('cfields').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.home) { draft.p.homeType = b.dataset.home; render(); return; }
+    if (b.dataset.preview) { const m = $('vPrevMsg'); previewVoice(draft.p.voice || 'buttery', Number(draft.p.voiceRate || 1), draft.p.artistName).catch((err) => { if (m) m.textContent = err.message || 'Preview failed.'; }); return; }
     const k = b.dataset.k; if (!k) return;
     const obj = b.dataset.src === 'p' ? draft.p : draft.a;
     obj[k] = b.dataset.toggle ? !obj[k] : b.dataset.v;

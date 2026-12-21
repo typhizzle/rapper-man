@@ -14,6 +14,8 @@ import * as beef from '../systems/beef.js';
 import { GENRES } from '../data/options.js';
 import * as npc from '../industry/npclife.js';
 import * as awards from '../systems/awards.js';
+import { producesBeats } from '../music/producers.js';
+import { CITIES } from '../data/cities.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
@@ -186,7 +188,7 @@ const VIEWS = {
     const unreleased = s.music.songs.filter((x) => x.recorded && !x.releaseId && !x.feat);
     const status = p.dead ? `Passed away${p.cause ? ` (${esc(p.cause)})` : ''}, ${p.deathWeek >= 0 ? weekLabel(p.deathWeek) : 'before 2027'}` : p.retired ? 'Retired' : esc(p.trajectory);
     return `<div class="row"><button class="ghost" data-action="back">‹ Back</button></div>
-      <div class="profhead">${avatar(id, 72)}<div><h3 style="margin:0">${esc(p.name)}${p.dead ? ' <span class="chip dim">deceased</span>' : ''}</h3>
+      <div class="profhead">${avatar(id, 72)}<div><h3 style="margin:0">${esc(p.name)}${p.dead ? ' <span class="chip dim">deceased</span>' : ''}${producesBeats(id, Object.keys(CITIES)) ? ' <span class="chip">Rapper-producer</span>' : ''}</h3>
         <small>${esc(p.tier)} · Level ${p.level} · ${esc(genresOf(id))} · ${p.type === 'group' ? 'group' : p.gender} · age ${p.age} · ${esc(p.hometown.city)}, ${esc(p.hometown.country)}</small><br><small>${esc(p.label)} · ${status}</small></div></div>
       <div class="grid2">
         <div class="statcard"><small>World rank</small><b>#${fmt(r.world)}</b><small>${isRap ? `Rapper #${fmt(r.rapper)} · ` : ''}${esc(gname(p.genre))} #${fmt(r.genre)}</small></div>

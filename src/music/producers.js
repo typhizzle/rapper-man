@@ -4,6 +4,7 @@
 import { Rng } from '../core/rng.js';
 import { STYLES } from './beats.js';
 import { GENRES } from '../data/options.js';
+import * as Pop from '../industry/population.js';
 
 const A = ['Kidd', 'Wav', 'Smoke', 'Velvet', 'Cash', 'Nova', 'Echo', 'Blaze', 'Sonny', 'Haze', 'Tone', 'Bricks', 'Ghost', 'Jet', 'Pharaoh', 'Saint', 'Nyx', 'Rome', 'Zay', 'Mello', 'Chop', 'Static', 'Ozzy', 'Remy', 'Juno', 'Tre', 'Biscuit', 'Grizz', 'Lux', 'Dusty'];
 const B = ['Beats', 'On The Track', 'Made It', 'Got Keys', 'Productions', 'Sound', '808s', 'Bangz', 'Music', 'Wavez', 'Labs', 'Cooks', 'Did It'];
@@ -26,7 +27,29 @@ export function producerRoster(cityId) {
     const spec = [r.pick(RAP)]; if (r.chance(0.7)) { let g; do g = r.pick(RAP); while (g === spec[0]); spec.push(g); }
     list.push({ id: `${cityId}:p${i}`, name, tier, specialties: spec, price: Math.round(r.float(...T.price) / 10) * 10, quality: r.float(...T.quality), minFans: T.minFans, rep: Math.round(r.float(30, 70) + TIERS.indexOf(T) * 8) });
   });
-  return list;
+  return [...list, ...rapperProducers(cityId)];
+}
+// Rappers who also make beats. A rapper knows what a verse needs, so their beats sit a little
+// higher than a pure producer of the same standing, and they cost more. Same in every save.
+const STAR_RAPPER_PRODUCERS = [['Jontay Best', 0.95], ['Tractor Scoot', 0.93], ['K. Cole', 0.9]];
+export function rapperProducers(cityId) {
+  const r = new Rng('rapperman-world-v1:rapprod:' + cityId), out = [];
+  ['local', 'rising', 'big'].forEach((tier, i) => {
+    const T = TIERS.find((t) => t.id === tier); let id, g;
+    // only rappers whose genre is the same in every save, so their beats always match who they are
+    for (let k = 0; k < 500; k++) { id = Pop.GEN_RAP0_ID + r.int(0, 140_000); g = Pop.fixedGenreOf(id); if (g && RAP.includes(g)) break; }
+    out.push({ id: `${cityId}:rp${i}`, artistId: id, rapper: true, name: Pop.nameOf(id), tier, specialties: [g], price: Math.round(r.float(...T.price) * 1.3 / 10) * 10, quality: Math.min(0.97, r.float(...T.quality) + 0.05), minFans: T.minFans, rep: Math.round(r.float(40, 75) + TIERS.indexOf(T) * 8) });
+  });
+  STAR_RAPPER_PRODUCERS.forEach(([name, q], i) => {
+    const id = Pop.namedIdOf(name); if (id == null) return; const info = Pop.namedInfo(id);
+    out.push({ id: `rp:${id}`, artistId: id, rapper: true, name, tier: 'star', specialties: (info.genres || ['oldschool']).filter((x) => RAP.includes(x)).slice(0, 2), price: 120_000 + i * 15_000, quality: q, minFans: 2_000_000, rep: 95 - i * 2 });
+  });
+  return out;
+}
+// Is this artist also a producer somewhere? (for profiles)
+export function producesBeats(artistId, cityIds) {
+  for (const c of cityIds) if (rapperProducers(c).some((p) => p.artistId === artistId)) return true;
+  return false;
 }
 function beatTitle(r) { return `${r.pick(['Midnight', 'Cold', 'Gold', 'Purple', 'Velvet', 'Glass', 'Smoke', 'Neon', 'Concrete', 'Candy', 'Holy', 'Lost', 'Heavy', 'Sweet', 'Wild', 'Blue'])} ${r.pick(['Rain', 'Drive', 'Season', 'Paint', 'Dreams', 'Block', 'Hour', 'Prayer', 'Wave', 'Engine', 'Mirror', 'Riot', 'Bounce', 'Static', 'Ride', 'Lights'])}`; }
 export function makeBeat(r, producer, genre, mood, bpm, quality, price) {
