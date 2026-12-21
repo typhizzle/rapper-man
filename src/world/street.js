@@ -48,6 +48,8 @@ export function refreshHeld(force = false) {
   document.body.classList.toggle('armed', !!c.drawn);
 }
 const armed = () => { const c = cb.ensureCombat(); return c.drawn; };
+const touch = () => document.body.classList.contains('touch');
+const key = (k, t) => (touch() ? t : k);
 const gunOut = () => { const c = cb.ensureCombat(); return c.drawn && c.equipped !== 'fists'; };
 
 // ---------- helpers ----------
@@ -166,7 +168,8 @@ function muggerAI(dt, p, d) {
   const pl = ctx.R.player.pos, P = p.avatar.userData.pose;
   if (d > 3) { const sp = moveNpc(p, pl.x - p.x, pl.z - p.z, 3.6, dt); face(p, pl.x, pl.z, dt); place(p); P.aim = d < 10 ? 1 : 0; p.avatar.userData.animate(dt, sp); return; }
   face(p, pl.x, pl.z, dt); place(p); P.aim = 1; P.twoHand = false; p.avatar.userData.animate(dt, 0);
-  if (!S.muggerWarned) { S.muggerWarned = true; p.t = 7; ctx.toast('"Run your pockets!" Press X to hand it over, or fight back.', 6500); }
+  S.yieldUntil = performance.now() + 600;
+  if (!S.muggerWarned) { S.muggerWarned = true; p.t = 7; ctx.toast(`"Run your pockets!" ${key('Press X', 'Tap Give up')} to hand it over, or fight back.`, 6500); }
   p.t -= dt;
   if (consume('surrender')) { const cash = Math.min(Math.max(0, game.state.finances.cash), 400 + Math.round(Math.random() * 800)); transact(-cash, 'Robbed on the street'); const lost = life.loseWorn(); ctx.relook(); ctx.toast(`You handed over ${money(cash)}${lost.length ? ` and your ${lost.join(', ').toLowerCase()}` : ''}. They ran off.`, 5000); p.mode = 'leave'; p.ext = fleeAI; p.from = { x: pl.x, z: pl.z }; p.fleeT = 12; p.keep = false; p.hostile = false; S.muggerWarned = false; return; }
   if (p.t <= 0 || cb.ensureCombat().drawn) { p.mode = 'attack'; p.keepD = 6; S.muggerWarned = false; ctx.toast('They\'re shooting!', 1500); }
@@ -221,7 +224,9 @@ function updateRings() {
     if (isCop && sees) S.copsSee = true;
     const m = ring(i++); m.visible = true; m.position.set(p.x, ctx.R.world.groundY(p.x, p.z) + 0.06, p.z); m.scale.setScalar(rr);
     const col = sees ? (isCop ? 0xff3b3b : 0xff8a3b) : isCop ? 0x5aa0ff : 0xd8d8d8;
-    m.material.color.setHex(col); m.material.opacity = sees ? 0.85 : isCop ? 0.55 : 0.35; m.children[0].material.color.setHex(col); m.children[0].material.opacity = sees ? 0.14 : 0.06;
+    m.material.color.setHex(col); m.material.opacity = sees ? 0.85 : isCop ? 0.55 : 0.35; m.children[0].material.color.setHex(col);
+    // the fill only matters when being seen is a problem (armed or wanted); otherwise just the outline
+    const fill = sees && (armed() || crime.wanted() > 0) ? 0.05 : 0; m.children[0].visible = fill > 0; m.children[0].material.opacity = fill;
   }
   for (; i < ringPool.length; i++) ringPool[i].visible = false;
 }
@@ -254,8 +259,9 @@ function checkArrest(dt) {
   const W = crime.wanted(); if (!W || ctx.inCar()) { S.arrestT = 0; return; }
   const pl = ctx.R.player.pos, near = peds().filter((p) => p.cop && alive(p)).map((p) => Math.hypot(p.x - pl.x, p.z - pl.z));
   const closest = near.length ? Math.min(...near) : 99;
+  if (closest < 25) S.yieldUntil = performance.now() + 600;
   if (closest < 25 && consume('surrender')) { doArrest(); return; }
-  if (closest < 8 && performance.now() - S.warnedArrest > 6000) { S.warnedArrest = performance.now(); ctx.toast('"Police! Get on the ground!" (X to surrender, or run)', 3000); }
+  if (closest < 8 && performance.now() - S.warnedArrest > 6000) { S.warnedArrest = performance.now(); ctx.toast(`"Police! Get on the ground!" (${key('X', 'Give up')} to surrender, or run)`, 3000); }
   if (closest < 2.2 && performance.now() / 1000 - S.lastShot > 1.5) { S.arrestT += dt; if (S.arrestT > 1.4) doArrest(); } else S.arrestT = Math.max(0, S.arrestT - dt);
 }
 function doArrest() {
@@ -435,7 +441,7 @@ function events(dt) {
 export function startShootout(gang = 'a', n = 2 + Math.floor(Math.random() * 2)) {
   for (let i = 0; i < n; i++) { const at = spawnAround(26, 40); if (at) spawnGang(at, gang); }
   S.eventCd = 60 * 60 * 2; // no new event for 2 game hours
-  ctx.toast(`Shots fired! ${crime.GANGS[gang]} are rolling up on you. Fight (Q for a gun) or run.`, 4500);
+  ctx.toast(`Shots fired! ${crime.GANGS[gang]} are rolling up on you. Fight (${key('Q', 'Gun')} for a gun) or run.`, 4500);
   panic(ctx.R.player.pos.x, ctx.R.player.pos.z);
 }
 export function startMugging() { const at = spawnAround(14, 22); if (!at) return; spawnGang(at, 'a', 'mug'); S.muggerWarned = false; S.eventCd = 60 * 60 * 3; }
@@ -457,7 +463,7 @@ export function update(dt, frozen) {
   S.shotCopT = (S.shotCopT || 0) - dt; S.panicT = (S.panicT || 0) - dt;
   // weapon controls
   if (!frozen && !S.downed) {
-    if (consume('weapon')) { if (!c.guns.length && c.equipped === 'fists' && !c.drawn) { c.drawn = true; ctx.toast('Fists up. Q switches weapons, G puts them away.', 2200); } else { const w = cb.cycle(); ctx.toast(WEAPONS[w].name, 900); } }
+    if (consume('weapon')) { if (!c.guns.length && c.equipped === 'fists' && !c.drawn) { c.drawn = true; ctx.toast(touch() ? 'Fists up. Tap Gun to switch weapons.' : 'Fists up. Q switches weapons, G puts them away.', 2200); } else { const w = cb.cycle(); ctx.toast(WEAPONS[w].name, 900); } }
     if (consume('holster')) { const on = cb.holster(); ctx.toast(on ? `${cb.weapon().name} out` : 'Put it away', 900); }
     if (consume('reload')) { if (cb.reload()) { S.fireCd = 1.2; ctx.toast('Reloading...', 900); } }
     for (let i = 1; i <= 6; i++) if (consume('w' + i)) { const list = ['fists', 'pistol', 'revolver', 'smg', 'shotgun', 'rifle']; if (cb.select(list[i - 1])) ctx.toast(cb.weapon().name, 900); }
@@ -503,6 +509,7 @@ function hud(dt) {
   const w = crime.wanted(), el = $('wanted'); el.classList.toggle('hidden', !w && !crime.ensureCrime().dispatch);
   el.innerHTML = '★'.repeat(w) + `<span class="off">${'★'.repeat(5 - w)}</span>`; el.classList.toggle('flash', !S.copsSee && w > 0);
   S.hurtFx = Math.max(0, S.hurtFx - dt * 1.5); $('hurt').style.boxShadow = `inset 0 0 160px rgba(200,0,0,${Math.max(S.hurtFx * 0.6, c.hp < mx * 0.35 ? 0.35 : 0, S.downed ? 0.6 : 0)})`;
+  document.body.classList.toggle('canyield', performance.now() < (S.yieldUntil || 0));
   const h = life.highNow(); const fx = $('highfx');
   if (h) { const [r, g, b] = (h && h.id) ? (DRUG_TINT[h.id] || [1, 1, 1]) : [1, 1, 1]; fx.style.background = `radial-gradient(circle, transparent 40%, rgba(${r * 255 | 0},${g * 255 | 0},${b * 255 | 0},.35))`; fx.style.opacity = 1; } else fx.style.opacity = 0;
 }

@@ -236,7 +236,7 @@ body.touch #hudbtns button .k{display:none}
 body.touch #drivehud{bottom:auto;top:64px}body.touch #drivehud .k{display:none}
 .mbar{display:inline-block;width:80px;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;vertical-align:middle}.mbar i{display:block;height:100%;background:#ffd23f}
 
-#tbtns .cbtn{display:none}body.hasgun #tbtns .cbtn[data-act="weapon"]{display:block}body.armed #tbtns .cbtn{display:block}#tbtns .fire{background:#c8102e;color:#fff;border-color:#ff6a6a}
+#tbtns .ybtn{display:none;background:#fff;color:#111}body.canyield #tbtns .ybtn{display:block}#tbtns .cbtn{display:none}body.hasgun #tbtns .cbtn[data-act="weapon"]{display:block}body.armed #tbtns .cbtn{display:block}#tbtns .fire{background:#c8102e;color:#fff;border-color:#ff6a6a}
 #crosshair{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none;display:none}
 #crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
 #crosshair:before{left:12px;top:0;width:2px;height:26px}#crosshair:after{top:12px;left:0;height:2px;width:26px}
@@ -251,7 +251,7 @@ body.touch #drivehud{bottom:auto;top:64px}body.touch #drivehud .k{display:none}
 #highfx{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:0;transition:opacity 2s}
 #deathscreen{position:absolute;inset:0;background:radial-gradient(circle,#2a0008,#000);display:flex;align-items:center;justify-content:center;z-index:60;color:#f6efe6;text-align:center}
 #deathscreen h1{font:800 64px/1 system-ui;color:#c8102e;margin:0 0 10px}
-body.touch #combathud{bottom:auto;top:150px;left:10px;min-width:150px}
+body.touch #combathud{bottom:34px;top:auto;left:10px;min-width:150px}
 </style>
 </head>
 <body>
@@ -305,7 +305,7 @@ body.touch #combathud{bottom:auto;top:150px;left:10px;min-width:150px}
   <div id="tbtns">
     <button data-act="jump">Jump</button><button data-act="interact" class="big">Use</button>
     <button data-act="sprint">Run</button><button data-act="map">Map</button>
-    <button data-act="weapon" class="cbtn">Gun</button><button data-act="aim" class="cbtn">Aim</button><button data-act="fire" class="cbtn fire">Fire</button><button data-act="reload" class="cbtn">Reload</button>
+    <button data-act="weapon" class="cbtn">Gun</button><button data-act="aim" class="cbtn">Aim</button><button data-act="fire" class="cbtn fire">Fire</button><button data-act="reload" class="cbtn">Reload</button><button data-act="surrender" class="ybtn">Give up</button>
   </div>
 </div>
 

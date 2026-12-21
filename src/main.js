@@ -394,7 +394,7 @@ let fadeMats = null, fadeAv = null;
 function fadePlayer() {
   const av = R.player?.avatar; if (!av) return;
   if (fadeAv !== av) { fadeAv = av; fadeMats = []; av.traverse((o) => { if (o.isMesh && o.material && !o.userData.gun) { o.material = o.material.clone(); fadeMats.push(o.material); } }); }
-  const d = R.cam.cur, a = d < 2.6 ? Math.max(0.25, (d - 1) / 1.6) : 1;
+  const d = R.cam.cur, a = d < 2.6 ? Math.min(1, Math.max(0.12, (d - 1.3) / 1.3)) : 1;
   for (const m of fadeMats) { const t = a < 0.999; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = a; m.depthWrite = !t; }
 }
 function onArrest(list) {
