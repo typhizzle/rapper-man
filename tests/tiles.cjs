@@ -37,7 +37,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
   // schedule a tap on every note, in its column
   await page.evaluate(() => {
     const { A, now } = window.__stage, cv = document.getElementById('stCanvas'), r = cv.getBoundingClientRect();
-    for (const nt of A.notes) { const ms = (nt.t - now()) * 1000; if (ms < 0) continue; setTimeout(() => { cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: r.left + r.width * (nt.lane + 0.5) / 4, clientY: r.top + r.height * 0.8, pointerType: 'touch' })); }, ms); }
+    for (const nt of A.notes) { const ms = (nt.t - now()) * 1000; if (ms < 0) continue; setTimeout(() => { cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: r.left + (A.hw ? A.hw.cx - A.hw.w / 2 + A.hw.w * (nt.lane + 0.5) / 4 : r.width * (nt.lane + 0.5) / 4), clientY: r.top + r.height * 0.8, pointerType: 'touch' })); }, ms); }
   });
   await sleep(6000); await page.screenshot({ path: OUT + '/tiles.png' });
   await page.waitForFunction(() => document.getElementById('stDone'), null, { timeout: 60000 });

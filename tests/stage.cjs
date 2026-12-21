@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev((d) => { const { cal } = window.__rm; cal.advance((d - cal.dayIndex()) * 1440 + (20.5 * 60 - cal.minuteOfDay())); }, booked.day);
   await ev(() => { const { R } = window.__rm; const d = R.city.interactables.find((i) => i.target === 'stage'); R.player.place(d.x, 0, d.z, d.ry); });
   await sleep(400); console.log('prompt at stage:', await ev(() => document.getElementById('prompt')?.textContent));
-  await page.keyboard.press('KeyE'); await page.waitForSelector('#stage:not(.hidden)', { timeout: 5000 });
+  await page.keyboard.press('KeyE'); await page.waitForSelector('[data-action="go"]', { timeout: 5000 }); await page.click('[data-action="go"]'); await page.waitForSelector('#stage:not(.hidden)', { timeout: 5000 });
   // Auto-play: press the right key at each note's time.
   await ev(() => {
     const keys = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'];
@@ -67,6 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const booked2 = await ev(async () => { const shows = await import('/src/systems/shows.js'); const { cal, game } = window.__rm; const r = shows.book('openmic', game.state.cityId, cal.dayIndex(), 0, [game.state.music.songs[0].id]); return r; });
   ok('book same-day show', booked2.ok, booked2.msg);
   await ev(async () => { const st = await import('/src/ui/stageui.js'); const shows = await import('/src/systems/shows.js'); st.performShow(shows.tonight()); });
+  await page.waitForSelector('[data-action="go"]'); await page.click('[data-action="go"]');
   await page.waitForSelector('#stage:not(.hidden)'); await sleep(2500);
   for (let i = 0; i < 120; i++) { await page.keyboard.press('KeyD'); await sleep(90); }
   await page.click('#stQuit'); await page.waitForSelector('#stDone'); console.log('  mash result:', (await page.textContent('#stMsg')).replace(/\s+/g, ' ').slice(0, 80)); await page.click('#stDone'); await sleep(300);

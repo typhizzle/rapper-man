@@ -37,6 +37,7 @@ import { buildVenueInterior } from './world/venues.js';
 import * as life from './ui/lifeui.js';
 import * as stage from './ui/stageui.js';
 import { stageOpen } from './ui/rhythm.js';
+import { concertOpen, renderConcert, concertInfo } from './world/concert.js';
 import * as shows from './systems/shows.js';
 import { ensureVideos } from './systems/videos.js';
 import { ensureBattles } from './systems/battles.js';
@@ -775,7 +776,7 @@ function frame() {
     renderer.render(cScene, camera); endFrame(); return;
   }
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
-  if (stageOpen()) { endFrame(); return; }   // the rhythm game covers the screen: don't draw the city behind it
+  if (stageOpen() || concertOpen()) { if (concertOpen()) renderConcert(renderer, dt); endFrame(); return; }   // on stage: draw the concert, not the city
   const s = game.state, modal = panelOpen() || miniOpen() || stageOpen(), talking = dialogOpen();
   const jailed = crime.inPrison() && R.interiorKind === 'prison';
   if (!modal) cal.tick(clockDt * (jailed ? crime.PRISON_SPEED : 1));
@@ -860,7 +861,7 @@ function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   window.__rm = { R, game, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
-  open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
+  concert: concertInfo, open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();

@@ -76,6 +76,7 @@ function tagged(color, opts) { const m = _mat(color, opts); m.userData.k = Strin
 
 // ---------- the model ----------
 // Built in "kit units" (about 2.7 tall) then scaled to the requested height in metres.
+const MIC_POSE = [-1.2, -1.25, 0, -2.0];   // upper arm x, z, y; elbow x
 export function buildAvatar(a, { shadows = true } = {}) {
   const M = (c, o) => tagged(c, o);
   const root = new THREE.Group();
@@ -244,7 +245,7 @@ export function buildAvatar(a, { shadows = true } = {}) {
     legs[0].rotation.x = 0.12 + Math.sin(ph * 0.5) * 0.12 * e; legs[1].rotation.x = -0.05 - Math.sin(ph * 0.5) * 0.12 * e;
     legs[0].userData.K.rotation.x = 0.2 + b * 0.35 * e; legs[1].userData.K.rotation.x = 0.2 + b * 0.35 * e;
     // mic hand (left arm) at the mouth
-    arms[1].rotation.x = -1.35; arms[1].rotation.z = 0.35; arms[1].userData.E.rotation.x = -1.75;
+    const mp = root.userData.micPose || MIC_POSE; arms[1].rotation.x = mp[0]; arms[1].rotation.z = mp[1]; arms[1].rotation.y = mp[2]; arms[1].userData.E.rotation.x = mp[3];
     // free hand: bars on the beat, a wave over the crowd, or pointing out
     const k = Math.sin(ph);
     if (style === 1) { arms[0].rotation.x = -2.5 + k * 0.25; arms[0].rotation.z = -0.35 + Math.sin(ph * 0.5) * 0.35; arms[0].userData.E.rotation.x = -0.25; }

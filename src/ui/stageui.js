@@ -13,6 +13,8 @@ import * as music from '../systems/music.js';
 import * as P from '../industry/population.js';
 import * as ind from '../industry/industry.js';
 import { runStage } from './rhythm.js';
+import { openConcert, closeConcert } from '../world/concert.js';
+import * as agents from '../systems/agents.js';
 import { openPanel, closePanel, esc } from './panels.js';
 import { toast } from './hud.js';
 import { openArtist } from './industryui.js';
@@ -87,16 +89,48 @@ function showResult(b, r) {
     <div class="list"><div class="item"><div>Show pay (after venue, production${game.state.agent ? ', agent' : ''})</div><b>${money(r.net)}</b></div><div class="item"><div>Merch</div><b>${money(r.merch)}</b></div><div class="item"><div>New fans</div><b>+${fmt(r.newFans)}</b></div></div>
     <div class="row"><button class="gold" data-action="close">Nice</button></div>`, () => {});
 }
-// Perform: each song on the setlist (up to 3) through the rhythm game; the show grade is the average.
-// Phones play the rhythm game Piano Tiles style; controller and keyboard keep the four-lane highway.
+// Perform: pick the set (up to 4 songs), then play each one in the rhythm game on a live 3D stage.
+// The show grade is the average. With an agent, they suggest how many songs and which ones.
 const tilesMode = () => document.body.classList.contains('touch') && (game.state.settings.rhythmTiles !== false);
+const SET_SIZE = { openmic: 1, local: 2, block: 3, underground: 3, regional: 4, festival: 4, hall: 4, arena: 4, stadium: 4 };
+const MAX_SET = 4;
+const songPull = (x) => (x.stats ? (x.stats.total || 0) + (x.stats.peakDaily || 0) * 30 : 0) + (x.quality || 50) * 10;
+// The agent's pick: the songs fans know best, opening with the newest one if it's doing well.
+export function recommendSet(b) {
+  const songs = released().slice(), n = Math.min(SET_SIZE[b.venue] || 3, songs.length);
+  const best = songs.sort((p, q) => songPull(q) - songPull(p)).slice(0, n);
+  return { n, ids: best.map((x) => x.id) };
+}
+function stageLook() { return { quality: (game.state.settings.quality === 'auto' ? (document.body.classList.contains('touch') ? 'low' : 'medium') : game.state.settings.quality), touch: tilesMode() }; }
 export function performShow(b) {
   // Concert minigame turned off in Settings: the show plays itself from your stage skill
   if (game.state.settings.rhythmGame === false) { const r = shows.simShow(b); save(); ctx.afterShow && ctx.afterShow(); return showResult(b, r); }
-  const s = game.state, v = shows.venue(b.venue), set = b.setlist.map((id) => s.music.songs.find((x) => x.id === id)).filter(Boolean).slice(0, 3);
+  pickSet(b);
+}
+function pickSet(b, chosen) {
+  const s = game.state, v = shows.venue(b.venue), ag = agents.current(), rec = recommendSet(b);
+  const songs = released().slice().sort((p, q) => songPull(q) - songPull(p));
+  const sel = chosen || (ag ? rec.ids : b.setlist.filter((id) => songs.some((x) => x.id === id)).slice(0, MAX_SET));
+  if (!sel.length && songs.length) sel.push(songs[0].id);
+  const tip = ag ? `<p class="hint"><b>${esc(ag.name)}</b>: "For ${esc(v.name)}, do ${rec.n} song${rec.n > 1 ? 's' : ''}: ${rec.ids.map((id) => esc(songs.find((x) => x.id === id).title)).join(', ')}. Those are the ones they know."</p>`
+    : `<p class="hint">Pick up to ${MAX_SET} songs. Hire an agent and they'll recommend a set for each venue.</p>`;
+  openPanel(`<h2>🎤 Set list: ${esc(v.name)}</h2><p class="muted">${esc(CITIES[b.cityId].name)} · about ${fmt(b.sold)} people · you're on at 9 PM</p>${tip}
+    <div class="list">${songs.map((x) => { const i = sel.indexOf(x.id); return `<div class="item"><div><b>${i >= 0 ? `${i + 1}. ` : ''}${esc(x.title)}</b><small>${fmt(x.stats ? x.stats.total : 0)} streams${rec.ids.includes(x.id) && ag ? ' · agent pick' : ''}</small></div><button class="${i >= 0 ? 'gold' : ''}" data-action="tog" data-id="${x.id}">${i >= 0 ? 'In the set' : 'Add'}</button></div>`; }).join('')}</div>
+    <div class="row">${ag ? '<button data-action="rec">Use agent\'s set</button>' : ''}<button class="gold" data-action="go" ${sel.length ? '' : 'disabled'}>Start the show (${sel.length} song${sel.length === 1 ? '' : 's'})</button><button data-action="sim">Sim it instead</button><button class="ghost" data-action="close">Not yet</button></div>`,
+  (a, ds) => {
+    if (a === 'tog') { const k = sel.indexOf(ds.id); if (k >= 0) sel.splice(k, 1); else if (sel.length < MAX_SET) sel.push(ds.id); else toast(`A set is up to ${MAX_SET} songs. Take one out first.`); return pickSet(b, sel); }
+    if (a === 'rec') return pickSet(b, rec.ids.slice());
+    if (a === 'sim') { closePanel(); const r = shows.simShow(b); save(); ctx.afterShow && ctx.afterShow(); return showResult(b, r); }
+    if (a === 'go') { closePanel(); b.setlist = sel.slice(); return playSet(b, sel); }
+  }, null, { wide: true, plain: true });
+}
+function playSet(b, ids) {
+  const s = game.state, v = shows.venue(b.venue), set = ids.map((id) => s.music.songs.find((x) => x.id === id)).filter(Boolean).slice(0, MAX_SET);
   const grades = [];
+  openConcert(b.venue, s.player.appearance, stageLook());
   const next = (k) => {
     if (k >= set.length) {
+      closeConcert();
       const avg = grades.reduce((a, g) => a + g.pct, 0) / grades.length;
       const grade = grades.some((g) => g.quit) && grades.length < set.length ? 'Terrible' : (avg >= 92 ? 'Perfect' : avg >= 82 ? 'Great' : avg >= 68 ? 'Good' : avg >= 50 ? 'Average' : avg >= 30 ? 'Poor' : 'Terrible');
       const r = shows.liveResult(b, grade); save(); ctx.afterShow && ctx.afterShow(); return showResult(b, { ...r, grade, live: true });
@@ -110,7 +144,8 @@ export function performShow(b) {
 // Rehearse any released song at home or the studio (no crowd, no pay).
 export function rehearse(x) {
   const s = game.state;
-  runStage({ song: x, beat: music.beatOf(x), title: `${x.title} — rehearsal`, venue: 'Practice', easy: !!s.settings.rhythmEasy, tiles: tilesMode(), difficulty: s.settings.rhythmDiff || 'normal', seconds: 45, onDone: (r) => { if (r.quit) return; const d = cal.dayIndex(); s.career.rehDay = s.career.rehDay === d ? d : (s.career.rehN = 0, d); s.career.rehN = (s.career.rehN || 0) + 1; if (s.career.rehN > 3) return toast(`Rehearsal: ${r.grade} (${r.pct}%). You've practiced enough today; rest and come back tomorrow.`, 4000); s.career.skill = Math.min(1, (s.career.skill || 0.3) + (r.pct > 70 ? 0.004 : 0.002)); save(); toast(`Rehearsal: ${r.grade} (${r.pct}%). Your stage skill improves a little.`, 4000); } });
+  openConcert('rehearsal', s.player.appearance, stageLook());
+  runStage({ song: x, beat: music.beatOf(x), title: `${x.title} — rehearsal`, venue: 'Practice', easy: !!s.settings.rhythmEasy, tiles: tilesMode(), difficulty: s.settings.rhythmDiff || 'normal', seconds: 45, onDone: (r) => { closeConcert(); if (r.quit) return; const d = cal.dayIndex(); s.career.rehDay = s.career.rehDay === d ? d : (s.career.rehN = 0, d); s.career.rehN = (s.career.rehN || 0) + 1; if (s.career.rehN > 3) return toast(`Rehearsal: ${r.grade} (${r.pct}%). You've practiced enough today; rest and come back tomorrow.`, 4000); s.career.skill = Math.min(1, (s.career.skill || 0.3) + (r.pct > 70 ? 0.004 : 0.002)); save(); toast(`Rehearsal: ${r.grade} (${r.pct}%). Your stage skill improves a little.`, 4000); } });
 }
 
 // ---------------- videos ----------------
