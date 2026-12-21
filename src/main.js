@@ -111,11 +111,11 @@ function applyQuality() {
   if (game.state) { R.cam.invertY = game.state.settings.invertY; R.cam.sens = game.state.settings.sensitivity; }
 }
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.clearViewOffset();
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.clearViewOffset(); camera.zoom = 1;
   if (R.mode === 'creator') {
     if (w > h && h <= 520) camera.setViewOffset(w, h, -(w * 0.66) / 2, 0, w, h); // phone sideways: form on the left 66%
     else if (w > 760) camera.setViewOffset(w, h, -Math.min(440, w * 0.4) / 2, 0, w, h);
-    else camera.setViewOffset(w, h, 0, (h - h * 0.38) / 2, w, h);
+    else { camera.zoom = 0.45; camera.setViewOffset(w, h, 0, (h - h * 0.38) / 2, w, h); } // phone upright: whole character in the top strip
   }
   camera.updateProjectionMatrix();
 }
