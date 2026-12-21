@@ -3,9 +3,9 @@ import * as O from '../data/options.js';
 import { CITIES, CITY_IDS } from '../data/cities.js';
 import { HOMES } from '../data/housing.js';
 import { defaultAppearance } from '../core/state.js';
-import { VOICES, DELIVERY, VOICE_DESC, DELIVERY_DESC, previewVoice, vocalAvailable } from '../music/vocal.js';
+import { VOICES, DELIVERY, VOICE_DESC, DELIVERY_DESC, previewVoice, vocalAvailable, voiceSource } from '../music/vocal.js';
 let voiceOk = null; vocalAvailable().then((v) => { voiceOk = v; if (!v) document.querySelectorAll('#creator [data-preview]').forEach((b) => { b.outerHTML = NO_VOICE; }); });
-const NO_VOICE = '<div class="hint">The AI voice isn\'t available in this view, so voices can\'t be previewed here. Your choice is still saved and used wherever the voice works.</div>';
+const NO_VOICE = '<div class="hint">No voice is available on this device, so voices can\'t be previewed here. Your choice is still saved and used wherever the voice works.</div>';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,7 +128,7 @@ export function initCreatorEvents() {
   $('cfields').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.home) { draft.p.homeType = b.dataset.home; render(); return; }
-    if (b.dataset.preview) { const m = $('vPrevMsg'); previewVoice(draft.p.voice || 'buttery', Number(draft.p.voiceRate || 1), draft.p.artistName).catch((err) => { if (m) m.textContent = err.message || 'Preview failed.'; }); return; }
+    if (b.dataset.preview) { const m = $('vPrevMsg'); voiceSource().then((src) => { if (m && src === 'device') m.textContent = 'Playing with your device\'s built-in voice (Claude\'s AI voice isn\'t offered here, so it sounds different).'; }); previewVoice(draft.p.voice || 'buttery', Number(draft.p.voiceRate || 1), draft.p.artistName).catch((err) => { if (m) m.textContent = err.message || 'Preview failed.'; }); return; }
     const k = b.dataset.k; if (!k) return;
     const obj = b.dataset.src === 'p' ? draft.p : draft.a;
     obj[k] = b.dataset.toggle ? !obj[k] : b.dataset.v;
