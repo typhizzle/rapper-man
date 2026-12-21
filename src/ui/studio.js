@@ -267,7 +267,7 @@ async function onAction(act, ds) {
       return render();
     }
     case 'playfile': { const blob = await getAudio(x.imported.key); if (!blob) return flash('The audio file isn\'t on this device. Imported audio stays on the device you imported it on.'); stopAll(); filePlayer.play(blob); return; }
-    case 'demo': { const b = music.beatOf(x); try { await playDemo(x, b, { voice: x.voice || game.state.player.voice || 'buttery', rateMul: game.state.player.voiceRate || 1, onLine: (i) => highlightBar(i), onEnd: () => highlightBar(-1) }); } catch (e) { flash(e.message || 'The AI voice couldn\'t play.'); } return; }
+    case 'demo': { const b = music.beatOf(x); try { await playDemo(x, b, { voice: x.voice || game.state.player.voice || 'buttery', rateMul: game.state.player.voiceRate || 1, gender: game.state.player.voiceGender || (game.state.player.appearance && game.state.player.appearance.gender === 'female' ? 'female' : 'male'), onLine: (i) => highlightBar(i), onEnd: () => highlightBar(-1) }); } catch (e) { flash(e.message || 'The AI voice couldn\'t play.'); } return; }
     case 'record': { const r = music.record(x, recordHere()); flash(r.msg); ui.onChange && ui.onChange('time'); return; }
     case 'write': return go('write', { topic: ui.topic || (x.diss ? 'diss' : 'flex') });
     case 'topic': ui.topic = ds.k; return render();

@@ -26,6 +26,7 @@ export function newGameState(profile) {
       personality: profile.personality,
       voice: profile.voice || 'buttery',
       voiceRate: Number(profile.voiceRate) || 1,
+      voiceGender: profile.voiceGender || (profile.appearance && profile.appearance.gender === 'female' ? 'female' : 'male'),
       genre: profile.genre,
       appearance: profile.appearance,
       location: 'interior:home',       // 'city' or 'interior:<id>'

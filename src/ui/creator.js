@@ -23,6 +23,7 @@ const TABS = {
     { label: 'Personality', f: { type: 'chips', key: 'personality', opts: O.PERSONALITIES.map(([k, l]) => [k, l]), src: 'p' }, hintFn: (d) => (O.PERSONALITIES.find((x) => x[0] === d.p.personality) || [])[2] },
     { label: 'Primary rap genre', f: { type: 'select', key: 'genre', opts: O.GENRES, src: 'p' }, hint: 'Your starting sound. You can add influences and change direction later.' },
     { label: 'Voice', f: { type: 'chips', key: 'voice', opts: VOICES, src: 'p' }, hintFn: (d) => `${VOICE_DESC[d.p.voice || 'buttery'] || ''} This is your demo voice in the studio: an AI voice that reads your bars over the beat (spoken, not rapped or sung). For a real performance, import a finished song.` },
+    { label: 'Voice type', f: { type: 'chips', key: 'voiceGender', opts: [['male', 'Male'], ['female', 'Female']], src: 'p' }, hint: 'Follows your gender; change it here if you want.' },
     { label: '', f: { type: 'voicepreview' } },
     { label: 'Delivery', f: { type: 'chips', key: 'voiceRate', opts: DELIVERY, src: 'p' }, hintFn: (d) => DELIVERY_DESC[d.p.voiceRate || '1'] },
   ] },
@@ -65,7 +66,7 @@ let draft = null, mode = 'new', tab = 'identity', cb = {};
 
 export function openCreator(opts) {
   mode = opts.mode; cb = opts;
-  draft = { p: opts.profile ? { ...opts.profile } : { artistName: '', age: 18, personality: 'hustler', genre: 'trap', cityId: 'houston', homeType: 'apartment', voice: 'buttery', voiceRate: '1' }, a: { ...(opts.appearance || defaultAppearance()) } };
+  draft = { p: opts.profile ? { ...opts.profile } : { artistName: '', age: 18, personality: 'hustler', genre: 'trap', cityId: 'houston', homeType: 'apartment', voice: 'buttery', voiceRate: '1', voiceGender: (opts.appearance && opts.appearance.gender === 'female') ? 'female' : 'male' }, a: { ...(opts.appearance || defaultAppearance()) } };
   tab = mode === 'new' ? 'identity' : 'body';
   $('creatorTitle').textContent = mode === 'new' ? 'Create your artist' : 'Change your look';
   $('cDone').textContent = mode === 'new' ? 'Start career' : 'Save look';
@@ -122,17 +123,18 @@ function validate() {
 export function initCreatorEvents() {
   $('ctabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.tab === '__rand') { randomize(); render(); changed(); return; }
+    if (b.dataset.tab === '__rand') { randomize(); if (draft.a.gender !== 'nonbinary') draft.p.voiceGender = draft.a.gender === 'female' ? 'female' : 'male'; render(); changed(); return; }
     tab = b.dataset.tab; render();
   });
   $('cfields').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.home) { draft.p.homeType = b.dataset.home; render(); return; }
-    if (b.dataset.preview) { const m = $('vPrevMsg'); voiceSource().then((src) => { if (m && src === 'device') m.textContent = 'Playing with your device\'s built-in voice (Claude\'s AI voice isn\'t offered here, so it sounds different).'; }); previewVoice(draft.p.voice || 'buttery', Number(draft.p.voiceRate || 1), draft.p.artistName).catch((err) => { if (m) m.textContent = err.message || 'Preview failed.'; }); return; }
+    if (b.dataset.preview) { const m = $('vPrevMsg'); if (m) m.textContent = 'Playing with your device\'s built-in voices, so it sounds a little different on each phone or computer.'; previewVoice(draft.p.voice || 'buttery', Number(draft.p.voiceRate || 1), draft.p.artistName, draft.p.voiceGender || 'male').catch((err) => { if (m) m.textContent = err.message || 'Preview failed.'; }); return; }
     const k = b.dataset.k; if (!k) return;
     const obj = b.dataset.src === 'p' ? draft.p : draft.a;
     obj[k] = b.dataset.toggle ? !obj[k] : b.dataset.v;
     if (k === 'gender' && draft.a.gender === 'female' && draft.a.facialHair !== 'none') draft.a.facialHair = 'none';
+    if (k === 'gender' && draft.a.gender !== 'nonbinary') draft.p.voiceGender = draft.a.gender === 'female' ? 'female' : 'male';
     render(); if (b.dataset.src !== 'p') changed();
   });
   $('cfields').addEventListener('input', (e) => {

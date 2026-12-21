@@ -11,21 +11,30 @@ export const VOICE_DESC = {
   rounded: 'Full and mellow, a fuller low end. Good for old-school and heavier beats.',
 };
 export const DELIVERY_DESC = { '0.85': 'Slower, relaxed read.', '1': 'Normal speed.', '1.2': 'Quicker read, for faster flows.' };
-// Claude's AI voice where it's offered; otherwise the voices built into the device (speechSynthesis).
-const PITCH = { buttery: 0.95, airy: 1.2, glassy: 1.08, rounded: 0.8 };
+// Voices come from the device (speechSynthesis) so they can match your character's gender:
+// each of the four styles has a male and a female version. Claude's AI voice is only a fallback,
+// because its voices have fixed genders.
+const PITCH = {
+  male:   { buttery: 0.9, airy: 1.02, glassy: 0.96, rounded: 0.75 },
+  female: { buttery: 1.05, airy: 1.25, glassy: 1.15, rounded: 0.95 },
+};
+const FEMALE_RE = /female|woman|samantha|karen|victoria|zira|susan|moira|tessa|fiona|ava|allison|serena|kathy|shelley|sandy|flo|grandma|princess|zoe|joelle|noelle|nicky|catherine|martha|kate|emma|amy|joanna|salli|kimberly|ivy|libby|sonia|jenny|aria|michelle|hazel|heera|veena|siri.*female/i;
+const MALE_RE = /\bmale\b|man\b|daniel|alex\b|fred|david|mark|aaron|arthur|tom\b|oliver|rishi|gordon|martin|evan|nathan|reed|rocko|eddy|grandpa|junior|ralph|albert|bruce|lee\b|james|matthew|joey|justin|brian|guy|ryan|eric|george|thomas|siri.*male/i;
 function deviceVoices() {
   const all = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
   const en = all.filter((v) => /^en/i.test(v.lang));
   return en.length ? en : all;
 }
-// each of the four voices gets its own device voice when there are enough, plus its own pitch
-function pickDeviceVoice(name) {
+// the device voice for a style and gender; null pool falls back to any voice (pitch does the rest)
+function pickDeviceVoice(name, gender) {
   const vs = deviceVoices(); if (!vs.length) return null;
-  const i = VOICES.findIndex(([k]) => k === name);
-  const fem = vs.filter((v) => /female|samantha|karen|victoria|zira|susan|moira|tessa|fiona|ava|allison|serena/i.test(v.name));
-  const male = vs.filter((v) => /male|daniel|alex|fred|david|mark|aaron|arthur|tom|oliver|rishi/i.test(v.name) && !/female/i.test(v.name));
-  const pool = (name === 'airy' || name === 'glassy') ? (fem.length ? fem : vs) : (male.length ? male : vs);
-  return pool[(i < 0 ? 0 : i) % pool.length];
+  const i = Math.max(0, VOICES.findIndex(([k]) => k === name));
+  const fem = vs.filter((v) => FEMALE_RE.test(v.name));
+  const male = vs.filter((v) => MALE_RE.test(v.name) && !FEMALE_RE.test(v.name));
+  const pool = gender === 'female' ? fem : male;
+  if (pool.length) return pool[i % pool.length];
+  const neutral = vs.filter((v) => !FEMALE_RE.test(v.name) && !MALE_RE.test(v.name));
+  return gender === 'male' ? (neutral[i % (neutral.length || 1)] || null) : (neutral[i % (neutral.length || 1)] || vs[i % vs.length]);
 }
 function deviceTts() {
   if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return null;
@@ -42,8 +51,8 @@ function deviceTts() {
         let left = lines.length; if (!left) return resolve();
         lines.forEach((ln) => {
           const u = new SpeechSynthesisUtterance(ln.text);
-          const v = pickDeviceVoice(ln.voice || 'buttery'); if (v) u.voice = v;
-          u.pitch = PITCH[ln.voice] || 1; u.rate = Math.max(0.7, Math.min(1.5, ln.rate || 1));
+          const g = ln.gender === 'female' ? 'female' : 'male', v = pickDeviceVoice(ln.voice || 'buttery', g); if (v) { try { u.voice = v; } catch {} }
+          u.pitch = PITCH[g][ln.voice] || 1; u.rate = Math.max(0.7, Math.min(1.5, ln.rate || 1));
           u.onstart = () => { if (lineCb && ln.id != null) lineCb({ id: ln.id }); };
           u.onend = () => { if (--left === 0) resolve(); };
           u.onerror = (e) => { if (cancelled || e.error === 'interrupted' || e.error === 'canceled') reject({ code: 'interrupted' }); else reject({ code: 'device', message: 'Your device couldn\'t play the voice.' }); };
@@ -53,15 +62,13 @@ function deviceTts() {
     },
   };
 }
-let ttsP = null, claudeVoice = null;
+let ttsP = null;
 function tts() {
   if (!ttsP) {
-    const claudeP = (window.claude && window.claude.use ? window.claude.use('tts') : Promise.resolve(null)).catch(() => null);
-    claudeP.then((t) => { if (t) claudeVoice = t; });
-    // Claude's voice can take a while to answer "not here"; use the device voice meanwhile
-    ttsP = Promise.race([claudeP, new Promise((r) => setTimeout(() => r(null), 2500))]).then((t) => t || deviceTts());
+    const dev = deviceTts();
+    ttsP = dev ? Promise.resolve(dev) : (window.claude && window.claude.use ? window.claude.use('tts') : Promise.resolve(null)).catch(() => null);
   }
-  return ttsP.then((t) => claudeVoice || t);
+  return ttsP;
 }
 tts();   // resolve early so a tap can start speaking straight away (phones need that)
 export async function voiceSource() { const t = await tts(); return !t ? null : t.device ? 'device' : 'claude'; }
@@ -69,7 +76,7 @@ export async function vocalAvailable() { return !!(await tts()); }
 
 let playing = false;
 // Plays the beat and reads each bar as its own line. onLine(index) highlights the bar being read.
-export async function playDemo(song, beat, { voice = 'buttery', rateMul = 1, onLine, onEnd } = {}) {
+export async function playDemo(song, beat, { voice = 'buttery', rateMul = 1, gender = 'male', onLine, onEnd } = {}) {
   const t = await tts(); if (!t) throw { code: 'unavailable', message: 'The AI voice isn\'t available here.' };
   stopDemo();
   const lines = [];
@@ -81,7 +88,7 @@ export async function playDemo(song, beat, { voice = 'buttery', rateMul = 1, onL
   try {
     // Faster genres get a quicker read; 1.5 is the fastest the voice allows.
     const rate = Math.max(0.8, Math.min(1.5, (beat ? beat.bpm : 120) / 100 * rateMul));
-    await t.speak(lines.map((text, i) => ({ text, voice, rate, id: String(i) })));
+    await t.speak(lines.map((text, i) => (t.device ? { text, voice, rate, gender, id: String(i) } : { text, voice, rate, id: String(i) })));
   } catch (e) {
     if (e && e.code && e.code !== 'viewer_stopped' && e.code !== 'interrupted') throw e;
   } finally {
@@ -93,8 +100,8 @@ export async function stopDemo() { if (!playing) return; playing = false; beatPl
 export const demoPlaying = () => playing;
 export const DELIVERY = [['0.85', 'Laid-back'], ['1', 'Natural'], ['1.2', 'Fast']];
 // A short sample of a voice (character creator).
-export async function previewVoice(voice, rateMul, name) {
+export async function previewVoice(voice, rateMul, name, gender = 'male') {
   const t = await tts(); if (!t) throw { code: 'unavailable', message: 'No voice is available on this device, so you can\'t hear a preview. Your choice is still saved.' };
   try { t.stop && t.stop(); } catch {}
-  await t.speak([{ text: `${name || 'Yeah'}. Remember the name, I'm just getting started.`, voice, rate: Math.max(0.8, Math.min(1.5, rateMul)) }]);
+  await t.speak([{ text: `${name || 'Yeah'}. Remember the name, I'm just getting started.`, voice, rate: Math.max(0.8, Math.min(1.5, rateMul)), ...(t.device ? { gender } : {}) }]);
 }
