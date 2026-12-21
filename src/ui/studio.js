@@ -12,6 +12,7 @@ import { stopReason } from '../systems/agenda.js';
 import { SECTION_TYPES, MIN_WORDS, barStats } from '../music/lyrics.js';
 import { beatPlayer, filePlayer, stopAll, MOODS, STYLES } from '../music/beats.js';
 import { producerRoster, weeklyBeats, freeBeats, customBeat, TIERS as PTIERS } from '../music/producers.js';
+import * as crew from '../systems/personalproducer.js';
 import { putAudio, getAudio, ACCEPT, MAX_BYTES, isAudioFile, readDuration } from '../music/audiostore.js';
 import { TOPICS, writeSong, writerAvailable } from '../music/writer.js';
 import { VOICES, playDemo, stopDemo, vocalAvailable } from '../music/vocal.js';
@@ -108,7 +109,12 @@ const VIEWS = {
   beats() {
     const m = music.ensureMusic(), c = game.state.career, week = Math.floor(dayIndex() / 7);
     const roster = producerRoster(game.state.cityId);
-    return `<h3>Your beats</h3><div class="list">${m.beats.map((b) => beatRow(b, false)).join('') || '<p>No beats yet.</p>'}</div>
+    const pp = crew.current();
+    const ppHtml = pp ? `<h3>Your producer: ${esc(pp.p.name)}</h3><p class="hint">${money(crew.retainerOf(pp.p))}/week retainer · ${pp.left} of ${crew.BEATS_PER_WEEK} custom beats left this week · chemistry ${pp.chem}/${crew.MAX_CHEM} (beats +${pct(crew.bonus(pp))} quality) · ${pp.p.specialties.map(music.genreName).map(esc).join(' · ')}</p>
+      <div class="grid2"><label>Genre<select id="ppGenre">${genreOpts(game.state.player.genre)}</select></label><label>Mood<select id="ppMood">${moodOpts('dark')}</select></label><label>Tempo (BPM)<input id="ppBpm" type="number" min="55" max="170" value="${STYLES[game.state.player.genre] ? STYLES[game.state.player.genre].bpm[0] + 4 : 120}"></label></div>
+      <div class="row"><button class="gold" data-action="ppbeat" ${pp.left ? '' : 'disabled'}>Make me a beat</button><button class="ghost" data-action="ppfire">Let them go</button></div>`
+      : '<p class="hint">Tip: hire one of these producers as your personal producer. You pay a weekly retainer, they make you custom beats every week, and the more you release on their beats, the better they get.</p>';
+    return `${ppHtml}<h3>Your beats</h3><div class="list">${m.beats.map((b) => beatRow(b, false)).join('') || '<p>No beats yet.</p>'}</div>
       <h3>Producers in ${esc(ui.theme.name)}</h3><p class="hint">Bigger producers only work with artists who have enough fans. Buying from the same producer again gets you a discount.</p>
       <div class="list"><div class="item"><div><b>Free type beats</b><small>Anyone can use them: lower quality, and a song on one reaches a bit fewer people.</small></div><button data-action="producer" data-id="free">Browse</button></div>
       ${roster.map((p) => { const lock = c.fans < p.minFans; return `<div class="item ${lock ? 'locked' : ''}"><div><b>${esc(p.name)}</b> <span class="chip">${esc(PTIERS.find((t) => t.id === p.tier).name)}</span>${p.rapper ? ' <span class="chip">Rapper-producer</span>' : ''}<small>${p.specialties.map(music.genreName).map(esc).join(' · ')} · beats around ${money(p.price)} · quality ~${pct(p.quality)}${lock ? ` · works with artists with ${fmt(p.minFans)}+ fans` : music.relDiscount(p.id) ? ` · your discount ${pct(music.relDiscount(p.id))}%` : ''}</small></div>${lock ? '<span class="muted">Locked</span>' : `<button data-action="producer" data-id="${p.id}">Beats</button>`}</div>`; }).join('')}</div>`;
@@ -125,7 +131,10 @@ const VIEWS = {
       ${hag ? '' : '<div class="row"><button data-action="haggle">Haggle on price</button><span class="muted">Once a week. It can work, or annoy them.</span></div>'}
       <h3>Custom beat</h3><p class="hint">Made to order in your genre, mood and tempo. Costs more; better if it's their specialty.</p>
       <div class="grid2"><label>Genre<select id="cGenre">${genreOpts(game.state.player.genre)}</select></label><label>Mood<select id="cMood">${moodOpts('dark')}</select></label><label>Tempo (BPM)<input id="cBpm" type="number" min="55" max="170" value="${STYLES[game.state.player.genre] ? STYLES[game.state.player.genre].bpm[0] + 4 : 120}"></label></div>
-      <div class="row"><button class="gold" data-action="custom">Order custom beat (~${money(Math.round(p.price * 1.6 * (1 - disc) / 5) * 5)})</button></div>`;
+      <div class="row"><button class="gold" data-action="custom">Order custom beat (~${money(Math.round(p.price * 1.6 * (1 - disc) / 5) * 5)})</button></div>
+      <h3>Personal producer</h3>${(() => { const pp = crew.current(); if (pp && pp.p.id === p.id) return `<p class="hint">${esc(p.name)} is your personal producer. Make beats from the Beats tab.</p>`;
+        const chk = crew.canHire(p); return `<p class="hint">Put ${esc(p.name)} on retainer: ${crew.BEATS_PER_WEEK} custom beats a week for ${money(crew.retainerOf(p))}/week, better than buying them one at a time, and better still as your chemistry grows.${pp ? ` This replaces ${esc(pp.p.name)}.` : ''}</p>
+        <div class="row"><button class="gold" data-action="pphire" ${chk.ok ? '' : 'disabled'}>Hire as your producer</button>${chk.ok ? '' : `<span class="muted">${esc(chk.msg)}</span>`}</div>`; })()}`;
   },
   release() {
     const m = music.ensureMusic();
@@ -265,6 +274,9 @@ async function onAction(act, ds) {
     case 'dowrite': return doWrite(x);
     case 'producer': return go('producer', { producerId: ds.id });
     case 'buybeat': { const b = currentShopBeats().find((q) => q.id === ds.id); if (!b) return; const r = music.buyBeat(b); return flash(r.msg); }
+    case 'pphire': { const p = producerRoster(s.cityId).find((q) => q.id === ui.producerId); const r = crew.hire(p); flash(r.msg); return render(); }
+    case 'ppfire': { const r = crew.fire(); flash(r.msg); return render(); }
+    case 'ppbeat': { const bpm = Math.max(55, Math.min(170, Number($('ppBpm').value) || 120)); const r = crew.makeBeat($('ppGenre').value, $('ppMood').value, bpm); flash(r.msg); return render(); }
     case 'haggle': {
       const week = Math.floor(dayIndex() / 7), m = music.ensureMusic(); const k = `${ui.producerId}:${week}`; if (m.haggle[k]) return;
       const chance = 0.35 + (m.producerRel[ui.producerId] || 0) * 0.05 + (s.player.personality === 'charismatic' || s.player.personality === 'hustler' ? 0.1 : 0);
