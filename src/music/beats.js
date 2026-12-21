@@ -19,6 +19,7 @@ export const STYLES = {
   twerk:     { bpm: [98, 108],  half: false, hats: 'bounce',  bass: '808',   chords: 'minor', lead: 'whistle', swing: 0, clap: true, bounce: true },
   meme:      { bpm: [136, 150], half: true,  hats: 'rolls',   bass: '808',   chords: 'major', lead: 'bell',   swing: 0 },
   christian: { bpm: [74, 90],   half: false, hats: 'eighths', bass: 'bass',  chords: 'gospel', lead: 'organ', swing: 0.54, clap: true },
+  michigan:  { bpm: [92, 108],  half: false, hats: 'eighths', bass: '808',   chords: 'minor', lead: 'piano',  swing: 0 },
   psychedelic: { bpm: [118, 140], half: true, hats: 'eighths', bass: '808', chords: 'minor', lead: 'pad', swing: 0, slowed: 0.94 },
 };
 export const MOODS = [['dark', 'Dark'], ['hype', 'Hype'], ['chill', 'Chill'], ['sad', 'Sad'], ['happy', 'Happy'], ['aggressive', 'Aggressive']];

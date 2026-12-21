@@ -17,6 +17,22 @@ export const CITIES = {
     studios: { block: 'Zone 6 Booth', pro: 'Peachtree Platinum Studios' },
     businesses: ['Peachtree Trap House Studio', 'Lemon Pepper Spot', 'Zone Six Kicks', 'Magic Hour Lounge', 'Southern Fried Beats', 'Bankhead Barber', 'ATL Ice Co.', 'Ponce Records', 'Old Fourth Grill', 'Westview Market'],
   },
+  chicago: {
+    name: 'Chicago', nickname: 'Chi-Town', scene: 'Drill Rap — the city that started it, plus soulful lyricists',
+    palette: { sky: 0x9fb4c8, accent: '#41b6e6', sign: '#e4002b', hood: 0xa6907e, downtown: 0x8598a8, suburbs: 0xd0c6b2, industrial: 0x807b72, entertainment: 0x6f5fa0, luxury: 0xe6dfd2 },
+    districts: { hood: 'South Side', downtown: 'The Loop', suburbs: 'Oak Lawn', industrial: 'Stockyards', entertainment: 'River North', luxury: 'Gold Coast' },
+    work: { restaurant: 'Deep Dish Depot', retail: 'Lakeshore Mart', delivery: 'Windy City Couriers' },
+    studios: { block: 'Southside Drill Booth', pro: 'Lakefront Sound Studios' },
+    businesses: ['O-Block Beats', 'Windy City Wings', 'Lakeshore Kicks', 'Chiraq Records', 'Maxwell Street Polish', 'Gold Coast Jewelers', 'Halsted Barber', 'Juke House Vinyl', 'Italian Beef Stand', 'Southside Market'],
+  },
+  detroit: {
+    name: 'Detroit', nickname: 'The D', scene: 'Lyricist & fast-flow rap, plus a gritty street scene',
+    palette: { sky: 0x9aaabb, accent: '#0c2c56', sign: '#ff6b1a', hood: 0x9c8b7c, downtown: 0x8292a0, suburbs: 0xccc3b0, industrial: 0x7b766d, entertainment: 0x6a5c96, luxury: 0xe2dbcf },
+    districts: { hood: 'East Side', downtown: 'Downtown D', suburbs: 'Dearborn Heights', industrial: 'Motor Yards', entertainment: 'Greektown', luxury: 'Palmer Woods' },
+    work: { restaurant: 'Coney Corner', retail: 'Motor City Mart', delivery: 'Eight Mile Express' },
+    studios: { block: 'East Side Booth', pro: 'Motor City Sound' },
+    businesses: ['Eight Mile Records', 'Coney Island Diner', 'Motor City Kicks', 'Assembly Line Beats', 'Woodward Barber', 'Rust Belt Gold', 'Gratiot Market', 'Hitsville Vinyl', 'Belle Isle Grill', 'Corktown Ink'],
+  },
   newyork: {
     name: 'New York', nickname: 'NYC', scene: 'Old-School, Lyricist & Drill Rap',
     palette: { sky: 0xa7bccc, accent: '#1f4fbf', sign: '#ffd800', hood: 0xa98e7d, downtown: 0x8995a3, suburbs: 0xcfc7b5, industrial: 0x7e7a72, entertainment: 0x6e66a8, luxury: 0xe3ddd2 },

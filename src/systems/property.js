@@ -17,7 +17,7 @@ export const PROPS = {
   mansion:   { name: 'Mansion',               district: 'luxury',   price: 6_500_000,  rentWeekly: 0,     rooms: 'mansion',  size: 'xl', blurb: 'Gated, pool, guest house. Where stars live.' },
   estate:    { name: 'Luxury estate',         district: 'luxury',   price: 18_000_000, rentWeekly: 0,     rooms: 'estate',   size: 'xl', blurb: 'Acres, a recording wing, the biggest house in the city.' },
 };
-export const CITY_PRICE = { houston: 0.85, atlanta: 0.95, newyork: 1.6, losangeles: 1.45 };
+export const CITY_PRICE = { houston: 0.85, atlanta: 0.95, chicago: 1.1, detroit: 0.75, newyork: 1.6, losangeles: 1.45 };
 const MORTGAGE_RATE = 0.065, MORTGAGE_YEARS = 15, DOWN = 0.2;
 
 export function ensureProps(s = game.state) {

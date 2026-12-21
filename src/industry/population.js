@@ -50,7 +50,7 @@ const BAND_HI = [...BANDS.slice(1), 99.5];
 export const RAP_KEYS = GENRES.map(([k]) => k);
 export const NONRAP_KEYS = ['pop_music', 'rnb', 'country', 'rock', 'electronic', 'gospel'];
 export const GENRE_NAMES = Object.fromEntries([...GENRES, ...OTHER_GENRES]);
-const RAP_NEUTRAL_W = { trap: 20, melodic: 16, mumble: 14, pop: 10, drill: 6, twerk: 3, southern: 9, oldschool: 7, lyricist: 8, christian: 1, emo: 3, meme: 1, slab: 2, psychedelic: 3 };
+const RAP_NEUTRAL_W = { trap: 20, melodic: 16, mumble: 14, pop: 10, drill: 6, twerk: 3, southern: 9, oldschool: 7, lyricist: 8, christian: 1, emo: 3, meme: 1, slab: 2, psychedelic: 2, michigan: 1 };   // michigan takes the very end of the range so no other artist's genre shifts
 const NONRAP_NEUTRAL_W = { pop_music: 38, rnb: 20, rock: 15, country: 10, electronic: 10, gospel: 7 };
 const cumul = (w) => { const keys = Object.keys(w), tot = keys.reduce((a, k) => a + w[k], 0); let acc = 0; return keys.map((k) => { acc += w[k] / tot; return [acc, k]; }); };
 const RAP_CUM = cumul(RAP_NEUTRAL_W), NONRAP_CUM = cumul(NONRAP_NEUTRAL_W);

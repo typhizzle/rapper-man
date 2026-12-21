@@ -206,6 +206,7 @@ const T_GENRE = {
   slab: 'Screwed|Slab|Syrup|Candy|Swangin|Pokin|Elbows|Third Coast|Codeine|Chopped'.split('|'), southern: 'Dirty South|Porch|Candy|Swangin|Bounce|Syrup'.split('|'),
   meme: 'Memes|Goofy|Clown|Chicken|Nuggets|Bruh|Sus|Rizz|Skibidi|Ratio'.split('|'), emo: 'Numb|Tears|Lonely|Broken|Pills|Rain|Ghost|Wounds'.split('|'),
   christian: 'Faith|Grace|Glory|Praise|Revival|Testimony|Kingdom|Blessed|Saved|Psalms'.split('|'), gospel: 'Faith|Grace|Glory|Praise|Revival|Hallelujah|Wilderness|Jordan|Mercy|Hosanna'.split('|'),
+  michigan: 'Eastside|Flint|Piano Keys|Motor|Fast Lane|Scam|Up North|Mitten|Eight Mile|Blue Collar'.split('|'),
   psychedelic: 'Astral|Lucid|Kaleidoscope|Mirage|Cosmic|Orbit|Haze|Lava Lamp|Dreamstate|Prism'.split('|'), country: 'Cowboy|Whiskey|Tailgate|Porch|Backroads|Dirt Road|Pickup|Honky Tonk|Rodeo|Hometown'.split('|'),
   electronic: 'Bassline|Strobe|Rave|Pulse|Voltage|Circuit|Drop|Afterhours|Laser|Frequency'.split('|'), rock: 'Riot|Amplifier|Static|Rebel|Wreckage|Thunder|Noise|Garage'.split('|'),
   rnb: 'Slow Wine|Silk|Body|Late Night|Pillow Talk|Candlelight|Velvet|Butterflies'.split('|'), pop_music: 'Glitter|Daydream|Bubblegum|Fireworks|Starlight|Crush|Disco|Neon'.split('|'),
@@ -364,7 +365,7 @@ export function chartCandidates(w = week()) {
       }
     }
   }
-  const s = game.state, us = /^(houston|atlanta|newyork|losangeles)$/.test(s.cityId) ? 0.45 : 0.15;
+  const s = game.state, us = /^(houston|atlanta|chicago|detroit|newyork|losangeles)$/.test(s.cityId) ? 0.45 : 0.15;
   for (const x of s.music?.songs || []) {
     if (!x.stats) continue; const age = dayIndex() - x.stats.day; if (age > 365 || age < 0) continue;
     const n = x.stats.daily.slice(-7).reduce((a, b) => a + b, 0); if (n < 1) continue;
@@ -431,7 +432,7 @@ export function chartView(cid) {
 }
 
 // ---------- profiles ----------
-const STYLE = { trap: ['hard-hitting 808s', 'ad-lib heavy'], melodic: ['melodic delivery', 'auto-tuned hooks'], mumble: ['hypnotic flows', 'vibes over bars'], pop: ['radio-ready hooks'], twerk: ['dance-oriented', 'club bangers', 'heavy bass'], drill: ['aggressive delivery', 'sliding 808s'], southern: ['regional bounce', 'southern drawl'], slab: ['chopped & screwed', 'slab & car culture', 'Houston sound'], oldschool: ['boom bap', 'sample-based'], lyricist: ['lyrical storytelling', 'dense wordplay'], christian: ['faith-based lyrics', 'uplifting'], psychedelic: ['trippy production', 'spacey reverb', 'hazy vocals'], emo: ['emotional lyrics', 'atmospheric production'], meme: ['comedic', 'viral-ready'], pop_music: ['big choruses', 'polished production'], rnb: ['smooth vocals', 'slow jams'], country: ['storytelling', 'twang'], rock: ['live band', 'distorted guitars'], electronic: ['festival drops', 'synth-driven'], gospel: ['choir arrangements', 'praise'], kpop: ['choreography', 'polished visuals'] };
+const STYLE = { trap: ['hard-hitting 808s', 'ad-lib heavy'], melodic: ['melodic delivery', 'auto-tuned hooks'], mumble: ['hypnotic flows', 'vibes over bars'], pop: ['radio-ready hooks'], twerk: ['dance-oriented', 'club bangers', 'heavy bass'], drill: ['aggressive delivery', 'sliding 808s'], southern: ['regional bounce', 'southern drawl'], slab: ['chopped & screwed', 'slab & car culture', 'Houston sound'], oldschool: ['boom bap', 'sample-based'], lyricist: ['lyrical storytelling', 'dense wordplay'], christian: ['faith-based lyrics', 'uplifting'], michigan: ['fast, off-beat flows', 'piano-driven beats', 'Detroit & Flint sound'], psychedelic: ['trippy production', 'spacey reverb', 'hazy vocals'], emo: ['emotional lyrics', 'atmospheric production'], meme: ['comedic', 'viral-ready'], pop_music: ['big choruses', 'polished production'], rnb: ['smooth vocals', 'slow jams'], country: ['storytelling', 'twang'], rock: ['live band', 'distorted guitars'], electronic: ['festival drops', 'synth-driven'], gospel: ['choir arrangements', 'praise'], kpop: ['choreography', 'polished visuals'] };
 export function profile(id, w = week()) {
   const W = world(), pl = planOf(id), sc = scoreOf(id, w), L = legacyOf(id, w, sc), st = P.statsOf(W, id, w, sc, L, pl);
   const g = P.genreOf(W, id), sec = P.secondaryGenres(W, id), styles = [...(STYLE[g] || [])];

@@ -12,7 +12,7 @@ export const START_POPULARITY = {
   trap: 92, melodic: 90, mumble: 88, pop: 86,
   twerk: 74, drill: 71, southern: 68,
   oldschool: 56, lyricist: 53, christian: 50, psychedelic: 48,
-  emo: 36, meme: 33, slab: 30,
+  emo: 36, michigan: 34, meme: 33, slab: 30,
 };
 export const LEVELS = [[80, 'Very High'], [62, 'High'], [45, 'Moderate'], [0, 'Low']];
 export const levelOf = (v) => LEVELS.find(([min]) => v >= min)[1];
@@ -20,6 +20,8 @@ export const levelOf = (v) => LEVELS.find(([min]) => v >= min)[1];
 const REGIONAL = {
   houston: { slab: 28, southern: 16, trap: 4, twerk: 4 },
   atlanta: { trap: 8, twerk: 10, southern: 10, melodic: 4 },
+  chicago: { drill: 22, lyricist: 8, oldschool: 6, melodic: 2, twerk: -4 },
+  detroit: { michigan: 30, lyricist: 18, drill: 8, oldschool: 8, trap: 2, pop: -4 },
   newyork: { drill: 14, oldschool: 14, lyricist: 12, pop: -4 },
   losangeles: { melodic: 6, pop: 6, oldschool: 8, emo: 6, christian: -4 },
 };

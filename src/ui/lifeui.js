@@ -269,7 +269,7 @@ export function openFurnitureShop() {
   });
 }
 export function openHotel() {
-  const s = game.state, price = { houston: 120, atlanta: 140, newyork: 260, losangeles: 220 }[s.cityId] || 150, suite = price * 6;
+  const s = game.state, price = { houston: 120, atlanta: 140, chicago: 180, detroit: 130, newyork: 260, losangeles: 220 }[s.cityId] || 150, suite = price * 6;
   openPanel(`<h2>Hotel</h2><p>Sleep here if you're away from home or just want to. Rooms are paid per night.</p>
     <div class="list"><div class="item"><div><b>Standard room</b><small>Sleep until 8 AM, full energy</small></div><button data-action="room" data-c="${price}">${money(price)}</button></div>
     <div class="item"><div><b>Penthouse suite</b><small>Full energy, room service, people post about seeing you</small></div><button data-action="room" data-c="${suite}" data-suite="1">${money(suite)}</button></div></div>
@@ -309,8 +309,10 @@ document.addEventListener('change', (e) => {
 
 // ---------------- travel ----------------
 export const FLIGHTS = { // [hours, base fare]
-  houston: { atlanta: [2, 220], newyork: [3.5, 340], losangeles: [3.5, 310] },
-  atlanta: { newyork: [2.3, 250], losangeles: [4.5, 360] },
+  houston: { atlanta: [2, 220], chicago: [2.5, 260], detroit: [2.8, 270], newyork: [3.5, 340], losangeles: [3.5, 310] },
+  atlanta: { chicago: [2, 230], detroit: [1.9, 220], newyork: [2.3, 250], losangeles: [4.5, 360] },
+  chicago: { detroit: [1.2, 160], newyork: [2.2, 240], losangeles: [4.3, 350] },
+  detroit: { newyork: [1.8, 210], losangeles: [4.8, 370] },
   newyork: { losangeles: [6, 420] },
 };
 export function flight(a, b) { const f = (FLIGHTS[a] && FLIGHTS[a][b]) || (FLIGHTS[b] && FLIGHTS[b][a]); return f ? { hours: f[0], fare: f[1] } : null; }

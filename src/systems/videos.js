@@ -19,7 +19,7 @@ export const DIRECTORS = [
   { id: 'legend',  name: 'Hype Willy Films',         fee: 900000, q: 0.96, tier: 6 },
 ];
 export const LOCATIONS = [
-  { id: 'block',    name: 'Your block',          cost: 0,     fit: ['drill', 'trap', 'oldschool', 'southern', 'slab'] },
+  { id: 'block',    name: 'Your block',          cost: 0,     fit: ['drill', 'trap', 'oldschool', 'southern', 'slab', 'michigan'] },
   { id: 'studio',   name: 'In the studio',       cost: 200,   fit: ['lyricist', 'oldschool', 'emo'] },
   { id: 'club',     name: 'Nightclub',           cost: 3000,  fit: ['twerk', 'pop', 'trap', 'mumble'] },
   { id: 'rooftop',  name: 'Downtown rooftop',    cost: 5000,  fit: ['melodic', 'pop', 'lyricist', 'psychedelic'] },
@@ -29,7 +29,7 @@ export const LOCATIONS = [
   { id: 'desert',   name: 'Desert / out of town', cost: 40000, fit: ['psychedelic', 'emo', 'melodic'] },
 ];
 export const STYLES = [
-  { id: 'performance', name: 'Performance',  mult: 1,    fit: ['drill', 'trap', 'oldschool', 'lyricist'] },
+  { id: 'performance', name: 'Performance',  mult: 1,    fit: ['drill', 'trap', 'oldschool', 'lyricist', 'michigan'] },
   { id: 'story',       name: 'Story / short film', mult: 1.35, fit: ['lyricist', 'emo', 'christian'] },
   { id: 'party',       name: 'Party',        mult: 1.1,  fit: ['twerk', 'pop', 'mumble', 'meme'] },
   { id: 'luxury',      name: 'Luxury flex',  mult: 1.25, fit: ['trap', 'mumble', 'southern', 'slab'] },

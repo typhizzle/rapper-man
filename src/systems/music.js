@@ -37,7 +37,7 @@ export const CERTS = [[10_000_000, 'Diamond'], [2_000_000, 'Multi-Platinum'], [1
 const PLAYLISTS = {
   any: ['Fresh Finds Rap', 'Block Heat', 'Hype Mode', 'New Wave Weekly', 'Underground Gems'],
   trap: ['Trap Season'], drill: ['Drill Zone'], mumble: ['Rockstar Energy'], melodic: ['Melody Waves'], emo: ['Sad Hours'], oldschool: ['Golden Era Revival'],
-  lyricist: ['Lyrical Heads'], southern: ['Southern Comfort'], slab: ['Chopped & Slowed'], pop: ['Rap Pop Hits'], twerk: ['Shake Room'], meme: ['Meme Machine'], christian: ['Sunday Praise Rap'], psychedelic: ['Astral Waves'],
+  lyricist: ['Lyrical Heads'], southern: ['Southern Comfort'], slab: ['Chopped & Slowed'], pop: ['Rap Pop Hits'], twerk: ['Shake Room'], meme: ['Meme Machine'], christian: ['Sunday Praise Rap'], psychedelic: ['Astral Waves'], michigan: ['Mitten State Heat'],
 };
 
 export function ensureMusic(s = game.state) {
