@@ -204,7 +204,23 @@ export function buildAvatar(a, { shadows = true } = {}) {
     chest.rotation.y = moving ? Math.sin(phase) * 0.1 * amp : Math.sin(t * 0.7) * 0.02;
     body.rotation.x = run ? 0.12 : 0;
     head.rotation.y = moving ? 0 : Math.sin(t * 0.4) * 0.12;
+    root.rotation.x = 0;
+    // combat poses (set by the combat system): aiming a gun, throwing a punch, knocked down
+    const P = root.userData.pose;
+    if (P.aim > 0) {
+      const two = P.twoHand, k = P.aim, up = -Math.PI / 2 - P.pitch;
+      arms[0].rotation.x += (up - arms[0].rotation.x) * k; arms[0].rotation.z = -0.06 + 0.12 * k; arms[0].userData.E.rotation.x = -0.05 * k - P.recoil;
+      if (two) { arms[1].rotation.x += (up + 0.15 - arms[1].rotation.x) * k; arms[1].rotation.z = 0.06 - 0.5 * k; arms[1].userData.E.rotation.x = -0.35 * k; }
+      chest.rotation.y = -0.15 * k; head.rotation.y = 0.15 * k;
+      P.recoil = Math.max(0, P.recoil - dt * 6);
+    }
+    if (P.punch > 0) { const q = Math.sin(Math.min(1, P.punch / 0.3) * Math.PI); arms[0].rotation.x = -1.5 * q; arms[0].userData.E.rotation.x = -0.2 * (1 - q); chest.rotation.y = -0.4 * q; P.punch = Math.max(0, P.punch - dt); }
+    if (P.hands) { arms[0].rotation.x = arms[1].rotation.x = -2.9; arms[0].rotation.z = -0.25; arms[1].rotation.z = 0.25; arms[0].userData.E.rotation.x = arms[1].userData.E.rotation.x = -0.4; }
+    if (P.down) { root.rotation.x = -Math.PI / 2 * Math.min(1, P.down); P.down = Math.min(1, P.down + dt * 3); legs[0].rotation.x = legs[1].rotation.x = 0; arms[0].rotation.x = -0.3; arms[1].rotation.x = 0.4; body.position.y = 0.12; }
   };
+  root.userData.pose = { aim: 0, pitch: 0, recoil: 0, twoHand: false, punch: 0, down: 0, hands: false };
+  root.userData.rightHand = () => arms[0].userData.E;
+  root.userData.kitScale = s;
   // Dancing: a few styles (bounce, two-step, arms up, sway). seed varies timing so a crowd isn't in lockstep.
   root.userData.dance = (dt, style = 0, energy = 1, seed = 0) => {
     t += dt; const k = (t + seed) * (2.1 + (style % 2) * 0.5), e = Math.min(1.4, energy);

@@ -80,7 +80,7 @@ export function crowd(kind, cityId) {
   if (nCeleb) for (const id of pickCelebs(r, nCeleb, kind)) celebs.push(celebCitizen(id));
   return { people: out, celebs };
 }
-function pickCelebs(r, n, kind) {
+export function pickCelebs(r, n, kind) {
   const lb = ind.leaderboard('rappers'); const ids = [];
   const pt = ind.playerTierIdx();
   const pool = lb ? lb.ids : P.NAMED_IDS().filter((id) => P.isRapper(id));

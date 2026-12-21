@@ -222,6 +222,8 @@ const smooth = (t) => t * t * (3 - 2 * t);
 function noiseAt(S, id, w) { const k = Math.floor(w / KEY), f = smooth((w - k * KEY) / KEY); const a = gauss(S, id, 101, k), b = gauss(S, id, 101, k + 1); return a + (b - a) * f; }
 
 // Career plan: when a rise happens, how long, how big; breakout; slump; retirement; death. All O(1).
+// Per-save deaths caused in the open world (set by industry.js and the scan worker).
+export const KILLED = new Map();
 export function plan(W, id) {
   const S = W.seed, st = start(W, id), t0 = tierIndexOf(st.legacy0), a0 = age0(W, id);
   const riseStart = -Math.log(1 - u01(S, id, 51) * 0.999) / 0.045 * 52;    // ~4.5%/yr chance a rise begins
@@ -243,6 +245,7 @@ export function plan(W, id) {
     const otherW = isRealBased(id) ? Infinity : -Math.log(1 - u01(S, id, 62) * 0.999999) / 0.0001 * 52;
     if (natW < otherW) { deathW = natW; cause = natAge > 70 ? 'old age' : 'natural causes'; } else { deathW = otherW; cause = ['an overdose', 'a shooting', 'a car crash', 'a helicopter crash', 'a motorcycle crash', 'a sudden illness'][Math.floor(u01(S, id, 63) * 6)]; }
   }
+  const kd = KILLED.get(id); if (kd && kd.w < deathW) { deathW = kd.w; cause = kd.cause; }
   return { st, t0, a0, riseStart, riseLen, riseRate, breakW, breakMag, slumpW, slumpMag, retireW: (retireAge - a0) * 52, comebackW, deathW, cause, amp: 2.2 + 2 * u01(S, id, 64) };
 }
 

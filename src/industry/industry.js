@@ -23,7 +23,8 @@ const MAX_NEWS = 220;
 export function ensureIndustry(s = game.state) {
   if (!s.industry) s.industry = { v: 1, rawQ: null, dispQ: null, lastWeek: null, boosts: {}, ach: {}, news: [], charts: {}, chartStats: {}, collabs: {}, beefs: [], announced: {}, hall: [], halla: [], me: [], scanMeta: null, followed: [] };
   const I = s.industry;
-  for (const k of ['boosts', 'ach', 'charts', 'chartStats', 'collabs', 'announced']) I[k] ||= {};
+  for (const k of ['boosts', 'ach', 'charts', 'chartStats', 'collabs', 'announced', 'killed']) I[k] ||= {};
+  P.KILLED.clear(); for (const [id, v] of Object.entries(I.killed)) P.KILLED.set(+id, { w: v[0], cause: v[1] });
   for (const k of ['news', 'beefs', 'hall', 'halla', 'me', 'followed']) I[k] ||= [];
   const c = s.career; if (c) { if (c.legacy == null) c.legacy = 0; if (c.ach == null) c.ach = 0; }
   return I;
@@ -73,7 +74,7 @@ export const scanBusy = () => !!C.scanning;
 function scanParams(w) {
   const i = I();
   const boosts = Object.entries(i.boosts).map(([id, b]) => [+id, b[0] * Math.exp(-Math.max(0, w - b[1]) / b[2])]).filter(([, v]) => Math.abs(v) > 0.05);
-  return { seed: game.state.worldSeed, week: w, boosts, ach: Object.entries(i.ach).map(([id, v]) => [+id, v]), playerScore: playerScore(), cutoffGuess: C.scan ? C.scan.cutoff - 3 : 38, rawQ: i.rawQ, dispQ: i.dispQ };
+  return { seed: game.state.worldSeed, week: w, boosts, ach: Object.entries(i.ach).map(([id, v]) => [+id, v]), playerScore: playerScore(), killed: Object.entries(i.killed || {}).map(([id, v]) => [+id, v[0], v[1]]), cutoffGuess: C.scan ? C.scan.cutoff - 3 : 38, rawQ: i.rawQ, dispQ: i.dispQ };
 }
 function accept(r) {
   if (!game.state || r.seed !== game.state.worldSeed) return;
@@ -529,3 +530,13 @@ export function toggleFollow(id) { const f = I().followed, k = f.indexOf(id); if
 bus.on('industryNews', ({ text, ids, kind }) => { if (game.state?.industry) news(text, ids || [], kind || 'trend'); });
 export function startIndustry() { ensureIndustry(); world(); rebuildDetailed(); requestScan(); }
 bus.on('newWeek', weekly);
+
+// An artist killed in the open world (crime system). Their career ends this week; the weekly
+// industry pass announces it like any other death.
+export function killArtist(id, cause = 'a shooting') {
+  const i = I(), w = week(); if (i.killed[id]) return false;
+  i.killed[id] = [w - 0.01, cause]; P.KILLED.set(id, { w: w - 0.01, cause }); C.plans.delete(id);
+  const nm = P.nameOf(id); i.announced['d' + id] = 1;
+  news(`BREAKING: ${nm} was killed in ${cause} in ${game.state.cityId ? (game.state.cityId[0].toUpperCase() + game.state.cityId.slice(1)) : 'the city'}. Police are asking witnesses to come forward.`, [id], 'death');
+  return true;
+}

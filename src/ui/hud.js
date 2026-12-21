@@ -62,6 +62,7 @@ export function drawMinimap(city, px, pz, yaw, extraDots = [], playerRot = 0) {
   for (const d of extraDots) {
     let [x, y] = rot(d.x, d.z); const dx = x - W / 2, dy = y - W / 2, r = Math.hypot(dx, dy), max = W / 2 - 12;
     if (r > max) { if (!d.edge) continue; x = W / 2 + dx / r * max; y = W / 2 + dy / r * max; }
+    if (d.ring) { ctx.strokeStyle = d.ringColor || 'rgba(80,140,255,.8)'; ctx.fillStyle = d.ringFill || 'rgba(80,140,255,.12)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, d.ring * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(x, y, d.r || 7, 0, Math.PI * 2); ctx.fill();
     if (d.label) { ctx.fillStyle = '#111'; ctx.font = 'bold 13px Archivo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.label, x, y + 1); }
   }

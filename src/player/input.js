@@ -11,7 +11,7 @@ export const input = {
   enabled: true,
 };
 const keys = new Set(); let mouseL = false, mouseR = false;
-const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'phone', KeyI: 'inventory', Tab: 'inventory', KeyN: 'music', KeyK: 'industry', Space: 'jump' };
+const KEYMAP = { KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'phone', KeyI: 'inventory', Tab: 'inventory', KeyN: 'music', KeyK: 'industry', Space: 'jump', KeyQ: 'weapon', KeyG: 'holster', KeyR: 'reload', KeyX: 'surrender', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6' };
 
 export function initInput(canvas, touchRoot) {
   addEventListener('keydown', (e) => {
@@ -80,7 +80,7 @@ function pollPad() {
     const btn = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
     const edge = (i, act) => { const b = btn(i); if (b && !padPrev[i]) input.pressed.add(act); padPrev[i] = b; };
     if (lx || ly || rx || ry || p.buttons.some((b) => b.pressed)) input.device = 'gamepad';
-    edge(0, 'interact'); edge(1, 'jump'); edge(3, 'phone'); edge(4, 'inventory'); edge(2, 'music'); edge(8, 'map'); edge(9, 'pause');
+    edge(0, 'interact'); edge(1, 'jump'); edge(3, 'phone'); edge(4, 'inventory'); edge(2, 'music'); edge(8, 'map'); edge(9, 'pause'); edge(12, 'weapon'); edge(13, 'holster'); edge(14, 'surrender'); edge(15, 'reload');
     const val = (i) => (p.buttons[i] ? p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0) : 0);
     return { lx, ly, rx, ry, sprint: btn(10) || btn(5), rt: val(7), lt: val(6), b: btn(1), rb: btn(5), lb: btn(4) };
   }

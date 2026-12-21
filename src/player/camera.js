@@ -5,12 +5,13 @@ import { input } from './input.js';
 export class FollowCamera {
   constructor(camera) { this.cam = camera; this.yaw = Math.PI; this.pitch = 0.32; this.dist = 5.5; this.cur = 5.5; this.target = new THREE.Vector3(); this.invertY = false; this.sens = 1; }
   snap(pos, yaw) { this.yaw = yaw; this.target.set(pos.x, pos.y + 1.6, pos.z); this.update(0, pos, null, true); }
-  update(dt, pos, world, instant = false, { minDist = 2, maxDist = 12 } = {}) {
+  update(dt, pos, world, instant = false, { minDist = 2, maxDist = 12, side = 0, height = 1.55 } = {}) {
     this.yaw -= input.look.x * this.sens;
     this.pitch += input.look.y * this.sens * (this.invertY ? -1 : 1);
     this.pitch = Math.max(-0.35, Math.min(1.25, this.pitch));
     this.dist = Math.max(minDist, Math.min(maxDist, this.dist + input.zoom * 0.6));
-    const t = new THREE.Vector3(pos.x, pos.y + 1.55, pos.z);
+    this.side = (this.side || 0) + (side - (this.side || 0)) * Math.min(1, dt * 10);
+    const t = new THREE.Vector3(pos.x + Math.cos(this.yaw) * this.side, pos.y + height, pos.z - Math.sin(this.yaw) * this.side);
     this.target.lerp(t, instant ? 1 : Math.min(1, dt * 12));
     // pull the camera in if a wall is in the way
     let want = this.dist;

@@ -13,7 +13,8 @@ export const GENRE_BINS = 10_001;            // 0.01 resolution
 export const NR_GENRES = ['pop_music', 'rnb', 'country', 'rock', 'electronic', 'gospel', 'kpop'];
 
 export function* scanSteps(params, chunk = 250_000) {
-  const { seed, week, boosts = [], ach = [], playerScore = 0, cutoffGuess = 40, rawQ = null, dispQ = null } = params;
+  const { seed, week, boosts = [], ach = [], playerScore = 0, cutoffGuess = 40, rawQ = null, dispQ = null, killed = [] } = params;
+  P.KILLED.clear(); for (const [id, w, cause] of killed) P.KILLED.set(+id, { w, cause });
   const map = P.makeMap(rawQ, dispQ);
   const W = P.createWorld(seed);
   const N = P.NPC_COUNT;

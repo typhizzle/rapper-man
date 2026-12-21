@@ -6,7 +6,7 @@ import { CURB } from '../world/city.js';
 
 const L = BLOCK / 2 - 1.6; // sidewalk loop half-size
 const PER = 8 * L;
-function loopPos(cx, cz, s) {
+export function loopPos(cx, cz, s) {
   s = ((s % PER) + PER) % PER;
   if (s < 2 * L) return { x: cx - L + s, z: cz - L, dx: 1, dz: 0 };
   s -= 2 * L; if (s < 2 * L) return { x: cx + L, z: cz - L + s, dx: 0, dz: 1 };
@@ -56,7 +56,8 @@ export class Pedestrians {
     const px = player.x, pz = player.z;
     for (const p of [...this.list]) {
       const d = Math.hypot(p.x - px, p.z - pz);
-      if (d > 115 && p !== talkingTo) { this.despawn(p); continue; }
+      if (d > (p.keep ? 160 : 115) && p !== talkingTo) { this.despawn(p); continue; }
+      if (p.ext) { p.avatar.visible = d < 110; p.ext(dt, p, d); continue; }
       let speed = 0;
       if (p === talkingTo) { p.ry = Math.atan2(px - p.x, pz - p.z); p.avatar.rotation.y = p.ry; }
       else {
@@ -77,16 +78,23 @@ export class Pedestrians {
       if (d < 60) p.avatar.userData.animate(dt, speed);
     }
     let guard = 0;
-    while (this.list.length < this.max && guard++ < 3) this.spawn(px, pz, this.list.length < this.max / 2);
+    while (this.list.filter((q) => !q.free).length < this.max && guard++ < 3) this.spawn(px, pz, this.list.length < this.max / 2);
+  }
+  // A free-moving NPC (police, gang members, bodyguards...) driven by its own ext(dt, p, dist) function.
+  addFree(c, x, z, opts = {}) {
+    const avatar = buildAvatar(c.appearance, { shadows: false }); this.scene.add(avatar);
+    const p = { c, avatar, x, z, ry: opts.ry || 0, cx: 0, cz: 0, s: 0, dir: 1, speed: 0, state: 'free', t: 0, free: true, ...opts };
+    avatar.position.set(x, CURB, z); avatar.rotation.y = p.ry; this.list.push(p); return p;
   }
   nearest(px, pz, maxD = 2.4) {
     let best = null, bd = maxD;
-    for (const p of this.list) { const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = p; } }
+    for (const p of this.list) {
+      if (p.state === 'dead' || p.state === 'down' || p.hostile || p.cop) continue; const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; best = p; } }
     return best;
   }
   // keep the player from walking through people
   push(x, z, r) {
-    for (const p of this.list) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), m = r + 0.3; if (d < m && d > 1e-4) { x = p.x + (dx / d) * m; z = p.z + (dz / d) * m; } }
+    for (const p of this.list) { if (p.state === 'dead' || p.state === 'down') continue; const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), m = r + 0.3; if (d < m && d > 1e-4) { x = p.x + (dx / d) * m; z = p.z + (dz / d) * m; } }
     return { x, z };
   }
 }

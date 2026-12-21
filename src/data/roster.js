@@ -132,6 +132,7 @@ export const HOTTEST_NOW = { id: 'hottest', title: 'Hottest Artists in the World
   { name: 'Neat', genres: ['mumble'] },
   { name: 'Clayboy Party', genres: ['mumble', 'psychedelic'] },
   { name: 'Dave Corvette', genres: ['pop_music', 'psychedelic'] },
+  { name: 'Miss Eyelash', genres: ['pop_music'], gender: 'female' },
   { name: 'Duckworthy Lamarcus', genres: ['lyricist', 'oldschool'] },
 ] };
 
@@ -152,7 +153,7 @@ export const REAL_BASED = new Set([
   'Jontay Best', 'Killa Dwayne', 'Gem & M’s', 'Snoop Hogg', 'Multi-Pack', 'Jake', 'Cubicle Glacier', 'Big Langston',
   'Hey G', 'Duckworthy Lamarcus', 'Eighty Dolla', 'Mickie Spinaj',
   // Hottest (non-rap)
-  'T. Swizz', 'The End', 'Jabrina Ruggenter', 'GTS', 'Smella Lately', 'Dave Corvette',
+  'T. Swizz', 'The End', 'Jabrina Ruggenter', 'GTS', 'Smella Lately', 'Dave Corvette', 'Miss Eyelash',
 ]);
 
 // Background death rates (kept deliberately low so deaths stay rare news, not constant).

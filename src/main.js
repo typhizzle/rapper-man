@@ -44,6 +44,13 @@ import { ensureNpcLife } from './industry/npclife.js';
 import { ensureAwards } from './systems/awards.js';
 import { runRestaurant, runRetail, miniOpen } from './ui/minigames.js';
 import * as drive from './world/driving.js';
+import * as street from './world/street.js';
+import * as cui from './ui/crimeui.js';
+import * as cb from './systems/combat.js';
+import * as crime from './systems/crime.js';
+import * as lifestyle from './systems/lifestyle.js';
+import { buildPrisonInterior } from './world/prison.js';
+import { simDays } from './systems/sim.js';
 import { initCarsUi, openDealer, openGas, openMechanic } from './ui/carsui.js';
 import { ensureGarage } from './systems/garage.js';
 import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
@@ -129,6 +136,7 @@ async function showTitle() {
 function slotLine(b) {
   const s = b.s, day = Math.floor(s.calendar.minutes / 1440) + 1;
   const src = { local: 'this device', 'local-prev': 'this device (previous copy)', mirror: 'backup copy', hot: 'page refresh', cloud: 'your private cloud copy' }[b.src] || b.src;
+  if (s.dead) return `† Deceased (${s.dead.cause}) · day ${day}`;
   return `${CITIES[s.cityId] ? CITIES[s.cityId].name : ''} · day ${day} · ${money(s.finances.cash)} · saved ${new Date(s.savedAt).toLocaleString()} (${src})`;
 }
 function renderSlots() {
@@ -137,7 +145,7 @@ function renderSlots() {
     const b = slotSaves[n];
     if (!b) return `<div class="slot"><div class="n">${n}</div><div><b>Empty slot</b><small>Start a new career here.</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="new">New career</button></div></div>`;
     const replacing = armed.n === n && Date.now() - armed.t < 4000;
-    return `<div class="slot"><div class="n">${n}</div><div><b>${esc(b.s.player.artistName)}</b><small>${esc(slotLine(b))}</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="continue">Continue</button><button class="ghost" data-slot="${n}" data-do="new">${replacing ? 'Tap again to replace' : 'New'}</button></div></div>`;
+    return `<div class="slot"><div class="n">${n}</div><div><b>${esc(b.s.player.artistName)}</b><small>${esc(slotLine(b))}</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="continue">${b.s.dead ? 'Memorial' : 'Continue'}</button><button class="ghost" data-slot="${n}" data-do="new">${replacing ? 'Tap again to replace' : 'New'}</button></div></div>`;
   }).join('');
   $('titleStatus').textContent = filled ? `${filled} of 4 save slots used. Each slot autosaves every second.` : 'No saves found on this device — pick a slot and start a new career.';
 }
@@ -192,7 +200,7 @@ addEventListener('pointermove', (e) => { if (R.mode === 'creator' && cDrag != nu
 
 // ---------------- world setup ----------------
 function teardownWorld() {
-  drive.clearAll();
+  drive.clearAll(); if (R.peds) street.clearStreet(); street.detachCity();
   if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear();
   if (R.city) scene.remove(R.city.group); if (R.interior) scene.remove(R.interior.group);
   if (R.player) R.player.avatar.removeFromParent();
@@ -201,7 +209,9 @@ function teardownWorld() {
 function startGame(s) {
   teardownWorld();
   game.state = s;
-  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ensureSocial(s); night.ensureNight(s); prop.ensureProps(s); ensureBiz(s); ensureSocialMedia(s); ind.ensureIndustry(s); ensureGarage(s).driving = false; ensureNpcLife(s); ensureAwards(s); shows.ensureShows(s); ensureVideos(s); ensureBattles(s); ind.startIndustry();
+  if (s.dead) { R.mode = 'title'; $('title').classList.add('hidden'); cui.showDeath(s, () => { game.state = null; showTitle(); }); return; }
+  if (s.crime && s.crime.prison && s.crime.prison.until != null) s.player.location = 'interior:prison';
+  music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ensureSocial(s); night.ensureNight(s); prop.ensureProps(s); ensureBiz(s); ensureSocialMedia(s); ind.ensureIndustry(s); ensureGarage(s).driving = false; cb.ensureCombat(s); crime.ensureCrime(s); lifestyle.ensureBody(s); s.combat.bleed = null; ensureNpcLife(s); ensureAwards(s); shows.ensureShows(s); ensureVideos(s); ensureBattles(s); ind.startIndustry();
   R.theme = CITIES[s.cityId] || CITIES.houston;
   R.city = createCity(R.theme);
   scene.add(R.city.group);
@@ -235,13 +245,14 @@ function storeDoor(id) { return R.city.interactables.find((i) => i.target === 's
 function useCity() {
   if (R.interior) { scene.remove(R.interior.group); R.interior = null; }
   scene.add(R.city.group); R.world = R.city; scene.fog.near = 120; scene.fog.far = 520; sky.visible = true;
+  street.attachCity();
   game.state.player.location = 'city';
 }
 function enterInterior(kind, fromLoad = false) {
   const s = game.state;
   if (!fromLoad && R.world === R.city) s.player.cityPos = { x: R.player.pos.x, z: R.player.pos.z };
   if (drive.driving()) drive.exit(true);
-  drive.clearAll();
+  drive.clearAll(); if (R.peds) street.clearStreet(); street.detachCity();
   if (R.peds) R.peds.clear(); if (R.traffic) R.traffic.clear(); closeDialog(); R.talking = null;
   scene.remove(R.city.group);
   const it = buildInteriorFor(kind);
@@ -262,6 +273,7 @@ function buildInteriorFor(kind) {
     if (prop.PROPS[s.home.type]) return buildHomeInterior(s.home.type, !!s.home.gear, { name: info.name, furniture: info.p ? info.p.furniture : [] });
     return buildHomeInterior(s.home.type, !!s.home.gear);
   }
+  if (k === 'prison') return buildPrisonInterior(s.worldSeed);
   if (k === 'own') { const p = prop.prop(arg); return buildHomeInterior(p.type, false, { name: prop.PROPS[p.type].name, furniture: p.furniture }); }
   if (k === 'venue') {
     const crowd = night.crowd(arg, s.cityId);
@@ -296,6 +308,7 @@ function findFocus() {
   const task = game.state.job && game.state.job.task;
   if (task && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
   if (drive.driving()) return { type: 'exitcar', label: 'Get out of the car' };
+  const rf = street.focus(px, pz); if (rf) return rf;
   const cf = drive.focus(px, pz); if (cf) return cf;
   let best = null, bd = 2;
   for (const it of R.city.interactables) {
@@ -313,7 +326,8 @@ function interact(f) {
   if (f.type === 'ped') return startTalk(f.ped);
   if (f.type === 'person') { if (f.o.celeb) return life.startCelebTalk(f.o, () => saveNow('talk')); f.o.talking = true; return startTalk({ c: f.o.c, x: f.o.x, z: f.o.z, o: f.o }); }
   if (f.type === 'drop') return deliverDrop();
-  if (f.type === 'car') return drive.enter();
+  if (f.type === 'car') { if (cb.ensureCombat().drawn) { cb.ensureCombat().drawn = false; street.refreshHeld(); } return drive.enter(); }
+  if (f.type === 'rob') return street.rob(f.ped);
   if (f.type === 'exitcar') return drive.exit();
   if (f.type === 'city') {
     const it = f.it;
@@ -327,6 +341,11 @@ function interact(f) {
     if (it.kind === 'door' && it.target === 'dealer') return openDealer(it.dealer);
     if (it.kind === 'door' && it.target === 'gas') return openGas();
     if (it.kind === 'door' && it.target === 'mechanic') return openMechanic();
+    if (it.kind === 'door' && it.target === 'gunstore') return cui.openGunStore();
+    if (it.kind === 'door' && it.target === 'jeweler') return cui.openJeweler();
+    if (it.kind === 'door' && it.target === 'hospital') return cui.openHospital();
+    if (it.kind === 'door' && it.target === 'police') return cui.openPolice();
+    if (it.kind === 'door' && it.target === 'trap') return cui.openTrap();
     if (it.kind === 'door' && it.target === 'stage') { const b = shows.tonight(); if (b && b.cityId === game.state.cityId && shows.isShowTime(b)) return stage.performShow(b); if (b && b.cityId === game.state.cityId) return toast(`Your show here starts at 9 PM. Come back after 8 PM.`, 3500); return stage.openShows('book'); }
     if (it.kind === 'door' && it.target === 'battle') { const h = cal.hour(cal.totalMinutes()); if (h < 19 && h >= 3) return toast('Battle night starts at 7 PM.'); return stage.openBattles(); }
     if (it.kind === 'door' && it.target === 'hotel') return life.openHotel();
@@ -335,6 +354,8 @@ function interact(f) {
   }
   if (f.type === 'point') {
     const k = f.p.kind;
+    if (k.startsWith('p_')) return cui.prisonPoint(k);
+    if (k === 'shop' && cb.ensureCombat().drawn && cb.ensureCombat().equipped !== 'fists') return robStore();
     if (k === 'exit') return exitInterior();
     if (k === 'sleep') return sleep();
     if (k === 'wardrobe') return startCreator(true);
@@ -346,6 +367,74 @@ function interact(f) {
     if (['bar', 'dj', 'vip', 'rain', 'table'].includes(k)) return life.openVenuePoint(k);
   }
 }
+// ---------- Phase 6: arrests, hospital, prison, death ----------
+function placeAtDoor(target) {
+  if (R.interior) useCity();
+  const d = R.city.interactables.find((i) => i.target === target) || homeDoorIt() || R.city.interactables[0];
+  const x = d.x + Math.sin(d.ry) * 1.2, z = d.z + Math.cos(d.ry) * 1.2;
+  R.player.place(x, R.city.groundY(x, z), z, d.ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, d.ry + Math.PI);
+  game.state.player.pos = { x, y: 0, z }; drive.refreshParked(); drive.refreshDisplays();
+}
+// Fade your own character when the camera is squeezed against a wall, so it never blocks the view.
+let fadeMats = null, fadeAv = null;
+function fadePlayer() {
+  const av = R.player?.avatar; if (!av) return;
+  if (fadeAv !== av) { fadeAv = av; fadeMats = []; av.traverse((o) => { if (o.isMesh && o.material && !o.userData.gun) { o.material = o.material.clone(); fadeMats.push(o.material); } }); }
+  const d = R.cam.cur, a = d < 2.6 ? Math.max(0.25, (d - 1) / 1.6) : 1;
+  for (const m of fadeMats) { const t = a < 0.999; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = a; m.depthWrite = !t; }
+}
+function onArrest(list) {
+  const s = game.state; closePanel(); if (drive.driving()) drive.exit(true);
+  if (s.job) { s.job = null; }
+  // a night in county jail, then court in the morning
+  cal.advance(((9 * 60 - cal.minuteOfDay()) + 1440) % 1440 || 1440);
+  s.needs.energy = Math.max(s.needs.energy, 55); s.needs.hunger = Math.max(s.needs.hunger, 40);   // cot and a jail breakfast
+  R.player.avatar.userData.pose.hands = false;
+  toast('You spent the night in county jail. Court is this morning.', 4000);
+  cui.openCourt(list, (r) => {
+    if (r.days) { enterInterior('prison'); toast(`Welcome to State Prison. Release: ${crime.prisonStatus().release}. Time moves faster in here.`, 6000); }
+    else { placeAtDoor('police'); toast('You walk out of the courthouse.', 3000); }
+    saveNow('court');
+  });
+  saveNow('arrest');
+}
+function onRescued() {
+  const bill = cb.hospitalize('gunshot wounds');
+  cal.advance(((10 * 60 - cal.minuteOfDay()) + 1440) % 1440 || 1440);
+  placeAtDoor('hospital'); R.player.avatar.userData.pose.down = 0;
+  toast(`You woke up in General Hospital. They patched you up. Bill: ${money(bill)}.`, 6000);
+  saveNow('hospital');
+}
+function releaseFromPrison() {
+  const days = crime.ensureCrime().prison ? cal.dayIndex() - crime.ensureCrime().prison.start : 0;
+  crime.release(); placeAtDoor('police');
+  toast(`You're free after ${days} days. Your record follows you, but so does your story.`, 6000);
+  if (days > 60) ind.news(`${game.state.player.artistName} has been released from prison after ${Math.round(days / 30)} months.`, [], 'player');
+  saveNow('release');
+}
+function simPrison(n) {
+  const r = simDays(n, 'rest', {});
+  if (crime.servedEnough()) { toast('Your time is up. Head to the release desk.', 5000); }
+  else toast(`${n} day${n > 1 ? 's' : ''} pass inside. ${crime.prisonStatus().leftDays} to go.`, 4000);
+  saveNow('prisonsim'); return r;
+}
+function robStore() {
+  const take = 150 + Math.round(Math.random() * 650);
+  transact(take, 'Store robbery'); toast(`The clerk empties the register: ${money(take)}. Get out of here.`, 4000);
+  // the clerk is a witness; store cameras count as evidence
+  const r = crime.report('robbery', { witnesses: [{ c: { id: 'clerk' + R.interiorKind, district: R.city.districtAt(game.state.player.cityPos?.x || 0, game.state.player.cityPos?.z || 0) }, cop: false }] });
+  if (r) { r.kase.evidence += 1; r.kase.open = true; crime.ensureCrime().dispatch = { t: 25, stars: 2 }; }
+  saveNow('rob');
+}
+function playerDied(cause) {
+  const s = game.state; if (!s || !s.dead) return;
+  closePanel(); if (drive.driving()) drive.exit(true);
+  ind.news(`Rapper ${s.player.artistName} has died at ${cal.playerAge()}. Fans are mourning.`, [], 'death');
+  saveNow('death');
+  setTimeout(() => { teardownWorld(); R.mode = 'title'; $('hud').classList.add('hidden'); cui.showDeath(s, () => { game.state = null; showTitle(); }); }, 1800);
+}
+bus.on('playerDied', () => { if (R.mode === 'play') playerDied(); });
+bus.on('lookChanged', () => { if (R.player && R.mode === 'play') { swapPlayerAvatar(); street.refreshHeld(true); } });
 function showReminder() {
   const b = shows.tonight(); if (!b || R.remindedShow === b.id || !shows.isShowTime(b)) return;
   R.remindedShow = b.id;
@@ -541,12 +630,20 @@ function openShop() {
     s.inventory[it.id] = (s.inventory[it.id] || 0) + 1; toast(`Bought ${it.name}`); openShop();
   });
 }
+function weaponsHtml() {
+  const c = cb.ensureCombat(); if (!c.guns.length) return '';
+  return `<h3>Weapons</h3><div class="list">${c.guns.map((id) => { const w = { pistol: 'Kestrel 9 pistol', revolver: 'Bulldog .44 revolver', smg: 'Viper compact SMG', shotgun: 'Breaker pump shotgun', rifle: 'Ranger AR rifle' }[id];
+    return `<div class="item"><div><b>${w}</b><small>${(c.mags[id] || 0) + (c.ammo[id] || 0)} rounds${(c.street || []).includes(id) ? ' · no paperwork' : ''}</small></div><button data-action="equip" data-id="${id}">Equip</button></div>`; }).join('')}</div>`;
+}
 function openInventory() {
   const s = game.state;
   openPanel(`<h2>Your bag</h2><p>Energy ${Math.round(s.needs.energy)} · Hunger ${Math.round(s.needs.hunger)} (100 = full)</p>
     <div class="list">${STORE_ITEMS.map((i) => `<div class="item"><div><b>${esc(i.name)}</b><small>× ${s.inventory[i.id] || 0}</small></div><button data-action="eat" data-id="${i.id}" ${s.inventory[i.id] ? '' : 'disabled'}>${i.id === 'drinks' ? 'Drink' : 'Eat'}</button></div>`).join('')}</div>
     <p class="hint">Buy food at any 24/7 Corner Store (red markers on the map).</p>
+    ${cui.stashHtml()}${weaponsHtml()}
     <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => {
+    if (cui.stashAction(act, ds, !R.interior)) { if (game.state && !game.state.dead) openInventory(); return; }
+    if (act === 'equip') { cb.select(ds.id); street.refreshHeld(true); closePanel(); toast(`${cb.weapon().name} out. G to put it away.`, 1500); return; }
     if (act !== 'eat') return;
     const it = STORE_ITEMS.find((x) => x.id === ds.id); if (!s.inventory[it.id]) return;
     s.inventory[it.id]--; restore('hunger', it.hunger); restore('energy', it.energy); openInventory();
@@ -570,9 +667,11 @@ function openMenu(view = 'main') {
       <div class="item"><div><b>Graphics quality</b><small>Now: ${R.quality}${s.settings.quality === 'auto' ? ' (auto)' : ''}</small></div><div class="chips">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-action="q" data-q="${q}" class="${s.settings.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
       <div class="item"><div><b>Concert rhythm game: easy mode</b><small>Any button hits any lane; only timing matters.</small></div><button data-action="rEasy">${s.settings.rhythmEasy ? 'On' : 'Off'}</button></div>
       <div class="item"><div><b>Rhythm game difficulty</b><small>How many notes come at you</small></div><div class="chips">${['easy', 'normal', 'hard'].map((q) => `<button data-action="rDiff" data-q="${q}" class="${(s.settings.rhythmDiff || 'normal') === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
+      <div class="item"><div><b>Mobile auto-fire</b><small>On phones, your gun fires by itself when the crosshair is on someone shooting at you (like Fortnite mobile).</small></div><button data-action="afire">${s.settings.autoFire !== false ? 'On' : 'Off'}</button></div>
+      <div class="item"><div><b>Always show sight circles</b><small>Show who can see you even when you're not armed or wanted.</small></div><button data-action="rings">${s.settings.alwaysRings ? 'On' : 'Off'}</button></div>
       <div class="item"><div><b>Invert camera up/down</b></div><button data-action="inv">${s.settings.invertY ? 'On' : 'Off'}</button></div>
       <div class="item"><div><b>Camera sensitivity</b><small>${s.settings.sensitivity.toFixed(1)}×</small></div><div class="chips"><button data-action="sens" data-d="-0.2">−</button><button data-action="sens" data-d="0.2">+</button></div></div>
-      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, M map, N music, K industry, I bag, P phone, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y phone, LB bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
+      </div><p class="hint">Controls — PC: WASD/arrows move, Shift run, Space jump, mouse drag (or double-click to lock) to look, wheel zoom, E interact, Q weapons, G draw/holster, right mouse aim, left mouse fire, R reload, X surrender, M map, N music, K industry, I bag, P phone, Esc menu. Controller: left stick move, right stick look, A interact, B jump, RB/RT run, Y phone, LB bag, View map, Menu pause. Touch: left side stick, drag right side to look, buttons for actions.</p>
       <div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     backup: `<h2>Save backup</h2><p>Your game already autosaves every second on this device (two copies), plus a private cloud copy when available. A backup lets you move your save to another device.</p>
       <textarea id="bk" readonly>${esc(exportSaveText())}</textarea>
@@ -586,6 +685,8 @@ function openMenu(view = 'main') {
     if (act === 'q') { s.settings.quality = ds.q; applyQuality(); return openMenu('settings'); }
     if (act === 'rEasy') { s.settings.rhythmEasy = !s.settings.rhythmEasy; return openMenu('settings'); }
     if (act === 'rDiff') { s.settings.rhythmDiff = ds.q; return openMenu('settings'); }
+    if (act === 'afire') { s.settings.autoFire = s.settings.autoFire === false; return openMenu('settings'); }
+    if (act === 'rings') { s.settings.alwaysRings = !s.settings.alwaysRings; return openMenu('settings'); }
     if (act === 'inv') { s.settings.invertY = !s.settings.invertY; applyQuality(); return openMenu('settings'); }
     if (act === 'sens') { s.settings.sensitivity = Math.max(0.4, Math.min(2.4, s.settings.sensitivity + Number(ds.d))); applyQuality(); return openMenu('settings'); }
     if (act === 'copy') { try { await navigator.clipboard.writeText(exportSaveText()); $('bkMsg').textContent = 'Copied. Paste it somewhere safe.'; } catch { $('bk').select(); $('bkMsg').textContent = 'Copy was blocked — select the text above and copy it manually.'; } return; }
@@ -647,7 +748,8 @@ function frame() {
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
   if (stageOpen()) { endFrame(); return; }   // the rhythm game covers the screen: don't draw the city behind it
   const s = game.state, modal = panelOpen() || miniOpen() || stageOpen(), talking = dialogOpen();
-  if (!modal) cal.tick(clockDt);
+  const jailed = crime.inPrison() && R.interiorKind === 'prison';
+  if (!modal) cal.tick(clockDt * (jailed ? crime.PRISON_SPEED : 1));
   // one-shot actions
   if (miniOpen()) { input.pressed.clear(); }
   if (consume('pause')) { if (panelOpen()) closePanel(); else if (talking) { closeDialog(); R.talking = null; } else openMenu(); }
@@ -658,16 +760,18 @@ function frame() {
     else if (consume('industry')) openIndustry();
     else if (consume('phone')) life.openPhone();
   } else if (modal && (consume('map') || consume('inventory') || consume('music') || consume('industry') || consume('phone'))) closePanel();
-  const frozen = modal || talking;
+  const frozen = modal || talking || street.playerLocked() || !!s.dead;
   const world = R.world;
   const wrapped = { resolve: (x, z, r) => { let q = world.resolve(x, z, r); if (!R.interior) { q = R.peds.push(q.x, q.z, r); q = R.traffic.push(q.x, q.z, r); q = drive.push(q.x, q.z, r); q = world.resolve(q.x, q.z, r); } return q; }, groundY: world.groundY };
   const inCar = !R.interior && drive.driving();
   let moved = 0;
   if (inCar) { s.stats.metersDriven = (s.stats.metersDriven || 0) + drive.update(dt, frozen); }
-  else { moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen }); s.stats.metersWalked += moved; }
+  else if (!street.playerLocked()) { moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen }); s.stats.metersWalked += moved; }
+  street.update(dt, modal || talking);
   s.player.rotY = R.player.rotY;
   if (!R.interior) s.player.pos = { x: R.player.pos.x, y: R.player.pos.y, z: R.player.pos.z };
-  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 11 } : inCar ? { minDist: 6.5, maxDist: 14 } : {});
+  if (!frozen || talking) R.cam.update(dt, R.player.pos, world, false, R.interior ? { minDist: 2.5, maxDist: 11 } : inCar ? { minDist: 6.5, maxDist: 14 } : street.debug.aimK > 0.3 ? { minDist: 3.0, maxDist: 3.8, side: 0.95, height: 1.55 } : {});
+  fadePlayer();
   if (!R.interior) { R.peds.update(dt, R.player.pos, R.talking); R.traffic.update(dt, R.player.pos.x, R.player.pos.z); }
   else if (R.interior.update) R.interior.update(dt);
   if (R.dancing > 0) {
@@ -695,13 +799,15 @@ function frame() {
       if (i.target === 'stage') dots.push({ x: i.x, z: i.z, color: '#ffd23f', r: 8, label: '★', edge: !!shows.tonight() });
       if (i.target === 'dealer') dots.push({ x: i.x, z: i.z, color: '#c9a2ff', r: 7, label: 'C' });
       if (i.target === 'gas') dots.push({ x: i.x, z: i.z, color: '#ff9a3c', r: 6, label: 'G' });
+      if (['gunstore', 'jeweler', 'hospital', 'police', 'trap'].includes(i.target)) dots.push({ x: i.x, z: i.z, color: { gunstore: '#e8322b', jeweler: '#d4af37', hospital: '#ffffff', police: '#5aa0ff', trap: '#7a5a3a' }[i.target], r: 6, label: { gunstore: '⌖', jeweler: '◆', hospital: '+', police: 'P', trap: 'T' }[i.target] });
       if (i.target === 'mechanic') dots.push({ x: i.x, z: i.z, color: '#9aa7b8', r: 6, label: 'M' });
       if (i.target === 'battle') dots.push({ x: i.x, z: i.z, color: '#ff4a4a', r: 7, label: 'B' });
       if (i.target === 'realty' || i.target === 'hotel' || i.target === 'furniture') dots.push({ x: i.x, z: i.z, color: '#2ad17a', r: 6, label: { realty: '$', hotel: 'Z', furniture: 'F' }[i.target] });
     }
     for (const i of R.city.interactables) if (i.target === 'work') dots.push({ x: i.x, z: i.z, color: '#3a7bd5', r: 8, label: 'J', edge: !!(s.job && s.job.id === i.job) });
     if (s.job && s.job.task) dots.push({ x: s.job.task.x, z: s.job.task.z, color: '#f2a20c', r: 10, label: 'D', edge: true });
-    for (const p of R.peds.list) dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
+    for (const p of R.peds.list) if (!p.free && p.state !== 'dead') dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
+    dots.unshift(...street.mapDots().filter((d) => d.ring)); dots.push(...street.mapDots().filter((d) => !d.ring));
     drawMinimap(R.city, R.player.pos.x, R.player.pos.z, R.cam.yaw, dots, R.player.rotY);
   }
   sky.position.copy(camera.position);
@@ -713,6 +819,10 @@ function frame() {
 function boot() {
   initInput(canvas, $('touch')); initHud();
   drive.initDriving({ scene, R, toast, save: saveNow, pay: transact });
+  street.initStreet({ scene, camera, R, toast, save: saveNow, inCar: () => drive.driving(), isTouch: () => isTouch || input.device === 'touch', showRings: () => !!(game.state && game.state.settings.alwaysRings),
+    relook: () => { swapPlayerAvatar(); street.refreshHeld(true); }, onArrest, onRescued, onDeath: playerDied });
+  cui.initCrimeUi({ toast, save: () => saveNow('crime'), relook: () => { swapPlayerAvatar(); street.refreshHeld(true); }, refreshHeld: () => street.refreshHeld(true), turnIn: () => onArrest(crime.arrest()),
+    release: releaseFromPrison, openLyrics: () => music_('phone'), simPrison, die: (cause) => { cb.die(cause); playerDied(cause); } });
   initCarsUi({ toast, save: () => saveNow('car'), pos: () => R.player.pos, eat: (cost, hunger) => { if (!spend(cost, 'Gas station snack')) { toast('Not enough cash.'); return false; } restore('hunger', hunger); return true; }, reopen: (app) => life.openPhone(app) }); initCreatorEvents(); initPanels();
   if (isTouch) document.body.classList.add('touch');
   try { window.claude && window.claude.hot && window.claude.hot.snapshot(snapshotForHot); } catch {}
@@ -720,7 +830,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, drive, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo }; // test hook
+  window.__rm = { R, game, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo }; // test hook
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(() => boot()); else boot();
