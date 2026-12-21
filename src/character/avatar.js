@@ -220,6 +220,7 @@ export function buildAvatar(a, { shadows = true } = {}) {
   };
   root.userData.pose = { aim: 0, pitch: 0, recoil: 0, twoHand: false, punch: 0, down: 0, hands: false };
   root.userData.rightHand = () => arms[0].userData.E;
+  root.userData.leftHand = () => arms[1].userData.E;
   root.userData.kitScale = s;
   // Dancing: a few styles (bounce, two-step, arms up, sway). seed varies timing so a crowd isn't in lockstep.
   root.userData.dance = (dt, style = 0, energy = 1, seed = 0) => {
@@ -233,6 +234,23 @@ export function buildAvatar(a, { shadows = true } = {}) {
     if (style === 2) { arms[0].rotation.x = -2.6 + Math.sin(k * Math.PI) * 0.3; arms[1].rotation.x = -2.6 - Math.sin(k * Math.PI) * 0.3; arms[0].rotation.z = -0.3; arms[1].rotation.z = 0.3; arms[0].userData.E.rotation.x = -0.3; arms[1].userData.E.rotation.x = -0.3; }
     else { arms[0].rotation.x = -0.5 + Math.sin(k * Math.PI) * 0.6 * e; arms[1].rotation.x = -0.5 - Math.sin(k * Math.PI) * 0.6 * e; arms[0].rotation.z = -0.25; arms[1].rotation.z = 0.25; arms[0].userData.E.rotation.x = -1.3; arms[1].userData.E.rotation.x = -1.3; }
     if (style === 3) { root.rotation.z = Math.sin(k * Math.PI * 0.5) * 0.06; } else root.rotation.z = 0;
+  };
+  // Performing on stage: mic hand up at the mouth, free hand punching the beat, knees bouncing.
+  // beat: beats elapsed (fractional); energy 0..1.5 from the crowd's hype; style changes the free-hand move.
+  root.userData.perform = (dt, beat, energy = 1, style = 0) => {
+    t += dt; const e = Math.min(1.5, Math.max(0.3, energy)), ph = beat * Math.PI, b = Math.abs(Math.sin(ph));
+    root.rotation.z = 0; root.rotation.x = 0;
+    body.position.y = b * 0.07 * e; body.rotation.x = 0.06 + b * 0.04 * e;
+    legs[0].rotation.x = 0.12 + Math.sin(ph * 0.5) * 0.12 * e; legs[1].rotation.x = -0.05 - Math.sin(ph * 0.5) * 0.12 * e;
+    legs[0].userData.K.rotation.x = 0.2 + b * 0.35 * e; legs[1].userData.K.rotation.x = 0.2 + b * 0.35 * e;
+    // mic hand (left arm) at the mouth
+    arms[1].rotation.x = -1.35; arms[1].rotation.z = 0.35; arms[1].userData.E.rotation.x = -1.75;
+    // free hand: bars on the beat, a wave over the crowd, or pointing out
+    const k = Math.sin(ph);
+    if (style === 1) { arms[0].rotation.x = -2.5 + k * 0.25; arms[0].rotation.z = -0.35 + Math.sin(ph * 0.5) * 0.35; arms[0].userData.E.rotation.x = -0.25; }
+    else if (style === 2) { arms[0].rotation.x = -1.55 + b * 0.25; arms[0].rotation.z = -0.15; arms[0].userData.E.rotation.x = -0.1; }
+    else { arms[0].rotation.x = -0.9 - b * 0.7 * e; arms[0].rotation.z = -0.2; arms[0].userData.E.rotation.x = -1.1 + b * 0.5; }
+    chest.rotation.y = Math.sin(ph * 0.5) * 0.18 * e - 0.1; head.rotation.y = Math.sin(ph * 0.25) * 0.25; head.rotation.x = -b * 0.08;
   };
   root.userData.animate(0, 0);
   return root;

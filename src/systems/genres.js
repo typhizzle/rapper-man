@@ -1,7 +1,7 @@
 // Rap genre popularity (owner's 2026 starting rankings). Every genre has a worldwide score
 // (0-100) plus regional scores per city. Scores move every game week: momentum, slow drift,
 // surprise surges/declines, and the success of songs in that genre (the player's included).
-// Phase 3 adds NPC artists driving trends, regional scenes spreading and new subgenres emerging.
+// Phase 3 adds NPC artists driving trends and regional scenes spreading.
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { Rng } from '../core/rng.js';
@@ -43,11 +43,6 @@ export function streamFactor(genre, cityId) { const v = 0.6 * worldPopularity(ge
 // NPC rappers' chart streams by genre (from industry.js each week): genres that are actually
 // getting played rise, genres nobody is winning with fade.
 bus.on('npcGenreStreams', ({ byGenre }) => { const s = game.state; if (!s) return; ensureGenres(s).npcPush = byGenre; });
-// Hybrid sounds: named from their two parent genres.
-const PREFIX = { trap: 'Trap', drill: 'Drill', mumble: 'Rage', melodic: 'Melodic', emo: 'Emo', oldschool: 'Boom Bap', lyricist: 'Conscious', southern: 'Dirty South', pop: 'Pop', twerk: 'Twerk', meme: 'Meme', slab: 'Slab', christian: 'Gospel', psychedelic: 'Psych' };
-const SUFFIX = ['Wave', 'Core', 'Bounce', 'Soul', 'Gaze', 'Funk'];
-function hybridName(a, b, r) { return r.chance(0.35) ? `${PREFIX[a]} ${r.pick(SUFFIX)}` : `${PREFIX[a]}-${PREFIX[b]}`; }
-export function subgenres() { return ensureGenres().subgenres; }
 // The player's streams push their genre. Called by the music system each day.
 export function recordPlayerStreams(genre, streams) { const g = ensureGenres(); g.playerPush[genre] = (g.playerPush[genre] || 0) + streams; }
 
@@ -73,24 +68,6 @@ function weekly({ week }) {
   // The player's sound catching on: other artists start copying it.
   const pg = s.player.genre, pPush = g.playerPush[pg] || 0;
   if (pPush > 2_000_000 && r.chance(0.08)) bus.emit('industryNews', { text: `More and more artists are copying ${s.player.artistName}'s ${GENRES.find(([k]) => k === pg)[1]} sound.`, kind: 'trend' });
-  // New subgenres: only when two sounds are both surging (or the player's blend is a hit), and rarely.
-  const last = g.subgenres[g.subgenres.length - 1];
-  if (!last || week - last.week > 52) {
-    const hot = GENRES.map(([k]) => k).filter((k) => (g.momentum[k] || 0) > 1.2).sort((a, b) => g.momentum[b] - g.momentum[a]);
-    let pair = null, pioneer = null;
-    const g2 = s.player.genre2;
-    if (g2 && pPush > 3_000_000 && r.chance(0.12)) { pair = [pg, g2]; pioneer = s.player.artistName; }
-    else if (hot.length >= 2 && r.chance(0.06)) pair = [hot[0], hot[1]];
-    if (pair && !g.subgenres.some((x) => x.parents.includes(pair[0]) && x.parents.includes(pair[1]))) {
-      const name = hybridName(pair[0], pair[1], r);
-      if (!g.subgenres.some((x) => x.name === name)) {
-        g.subgenres.push({ id: 'sub' + g.subgenres.length, name, parents: pair, week, pioneer, pop: 30 });
-        const text = pioneer ? `A new sound has a name: ${name}, pioneered by ${pioneer}.` : `A new subgenre is taking shape: ${name}, blending ${GENRES.find(([k]) => k === pair[0])[1]} and ${GENRES.find(([k]) => k === pair[1])[1]}.`;
-        g.events.push({ week, genre: pair[0], text }); bus.emit('industryNews', { text, kind: 'trend' }); bus.emit('toast', text);
-      }
-    }
-  }
-  for (const sg of g.subgenres) sg.pop = Math.max(5, Math.min(95, Math.round((sg.pop + ((g.momentum[sg.parents[0]] || 0) + (g.momentum[sg.parents[1]] || 0)) * 0.3 + r.float(-1, 1.2)) * 10) / 10));
   g.playerPush = {};
   if (g.events.length > 60) g.events.splice(0, g.events.length - 60);
   const now = ranking();
