@@ -89,7 +89,9 @@ button:disabled{opacity:.4;cursor:default}
 #introCard .iNum{white-space:nowrap}
 #introCard kbd{background:#f6efe6;color:#1a0a0e;border-radius:5px;padding:0 5px;font-family:inherit;font-weight:800;font-size:12px;line-height:1.5;white-space:nowrap}
 #introCard .iArrow{display:inline-flex;gap:5px;align-items:center;font-weight:900;color:var(--gold);margin-left:auto;white-space:nowrap}
-#introCard .iTimer{font-weight:900;color:#ffd27a;white-space:nowrap}
+#introCard .iTimer{font-weight:900;color:#ffd27a;white-space:nowrap;display:inline-flex;gap:6px}
+#introCard .iVan{color:#fff}
+#introCard .iArrow svg{flex:none}
 #introCard .iHead b{flex:0 1 auto;min-width:0}
 #introCard .iArrow span{display:inline-block;font-size:16px}
 #introCard .iRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
@@ -97,7 +99,7 @@ button:disabled{opacity:.4;cursor:default}
 #introCard .iLink{background:transparent;color:var(--cream);border:1px solid rgba(246,239,230,.45)}
 #introCard .iSmall{font-size:12px;opacity:.8}
 @media (max-width:760px){#introCard{top:104px;left:96px;right:10px;width:auto;font-size:12px;padding:6px 9px;border-width:1.5px;border-radius:12px}#introCard p{margin:3px 0}#introCard .iHead{font-size:13px;gap:6px}#introCard .iNum{font-size:11px;padding:0 5px}#introCard .iRow button{min-height:26px;font-size:12px}
-  #introCard.compact{padding:5px 9px}#introCard.compact p,#introCard.compact .iRow{display:none}#introCard.compact .iHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#introCard.compact .iHead::after{content:'ⓘ';opacity:.6;font-size:12px}
+  #introCard.compact{padding:5px 9px}#introCard.compact p,#introCard.compact .iRow{display:none}#introCard.compact .iHead{flex-wrap:nowrap}#introCard.compact .iHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0}#introCard.compact .iW{display:none}#introCard.compact .iHead>*{flex-shrink:0}#introCard.compact .iHead>b{flex-shrink:1}#introCard.compact .iHead::after{content:'ⓘ';opacity:.6;font-size:12px}
   body.introwork #task{display:none}
   body.touch #introPtr{display:none!important}}
 @media (max-height:520px) and (orientation:landscape){#introCard{top:92px;bottom:auto;left:auto;right:10px;width:360px;font-size:12px;padding:6px 8px}#introCard .iArrow{display:none}#introCard .iHead{font-size:13px}#introCard .iRow button{min-height:26px}}

@@ -216,10 +216,11 @@ export function buildAvatar(a, { shadows = true } = {}) {
       P.recoil = Math.max(0, P.recoil - dt * 6);
     }
     if (P.punch > 0) { const q = Math.sin(Math.min(1, P.punch / 0.3) * Math.PI); arms[0].rotation.x = -1.5 * q; arms[0].userData.E.rotation.x = -0.2 * (1 - q); chest.rotation.y = -0.4 * q; P.punch = Math.max(0, P.punch - dt); }
+    if (P.carry && !P.hands && !(P.aim > 0)) { arms[0].rotation.x = arms[1].rotation.x = -1.25; arms[0].rotation.z = -0.32; arms[1].rotation.z = 0.32; arms[0].userData.E.rotation.x = arms[1].userData.E.rotation.x = -0.5; }
     if (P.hands) { arms[0].rotation.x = arms[1].rotation.x = -2.9; arms[0].rotation.z = -0.25; arms[1].rotation.z = 0.25; arms[0].userData.E.rotation.x = arms[1].userData.E.rotation.x = -0.4; }
     if (P.down) { root.rotation.x = -Math.PI / 2 * Math.min(1, P.down); P.down = Math.min(1, P.down + dt * 3); legs[0].rotation.x = legs[1].rotation.x = 0; arms[0].rotation.x = -0.3; arms[1].rotation.x = 0.4; body.position.y = 0.12; }
   };
-  root.userData.pose = { aim: 0, pitch: 0, recoil: 0, twoHand: false, punch: 0, down: 0, hands: false };
+  root.userData.pose = { aim: 0, pitch: 0, recoil: 0, twoHand: false, punch: 0, down: 0, hands: false, carry: false };
   root.userData.rightHand = () => arms[0].userData.E;
   root.userData.leftHand = () => arms[1].userData.E;
   root.userData.kitScale = s;

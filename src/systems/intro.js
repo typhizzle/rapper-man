@@ -71,7 +71,8 @@ function workTip() {
     backinvan: ['Get back in the van', `Walk back to the work van and press ${key('use')} to get in. ${w.returning ? 'Your shift is over: the van goes back to the depot.' : 'Your next drop is waiting.'}`],
     return: ['Return the van', `Your shift is over. Drive the van back to <b>${w.place}</b> (blue beam) and park it out front to clock out and get paid.${w.called ? ' Your manager already called — hurry.' : ''}`],
   }[w.kind];
-  return T && { title: T[0], text: T[1], target: w.target, timer: w.timer || '' };
+  const van = w.vanAway != null && ['drop', 'drive'].includes(w.kind) ? `<span class="iVan">🚐 ${w.vanAway} m</span>` : '';
+  return T && { title: T[0], text: T[1] + (w.vanAway != null ? ` Your van is <b>${w.vanAway} m</b> away (the white car on your map).` : ''), target: w.target, timer: (w.timer || '') + van };
 }
 function ensureCard() {
   if (card) return card;
@@ -93,7 +94,7 @@ function arrow(t) {
   const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d < (t.inside ? 1.6 : 6)) return '<span class="iArrow">You\'re here</span>';
   // angle relative to where the camera faces (camera looks along -sin(yaw), -cos(yaw))
   const ang = Math.atan2(dx, dz) - (ctx.camYaw() + Math.PI);
-  return `<span class="iArrow"><span style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)">⬆</span> ${Math.round(d)} m</span>`;
+  return `<span class="iArrow"><svg viewBox="0 0 12 12" width="14" height="14" style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)"><path d="M6 0 L11 11 L6 8 L1 11 Z" fill="currentColor"/></svg>${Math.round(d)} m</span>`;
 }
 
 const el = () => card;
@@ -107,7 +108,7 @@ function render(force) {
     const wt = workTip(), st = STEPS[s.intro.step];
     const title = wt ? wt.title : st.title;
     if (title !== lastTitle) { lastTitle = title; openUntil = performance.now() + 7000; pinned = false; }
-    html = wt ? `<div class="iHead"><span class="iNum work">💼 Work</span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>`
+    html = wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>`
       : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text()}</p>
       ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
   }

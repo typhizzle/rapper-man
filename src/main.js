@@ -57,7 +57,7 @@ import { buildPrisonInterior } from './world/prison.js';
 import { simDays } from './systems/sim.js';
 import { initCarsUi, openDealer, openGas, openMechanic } from './ui/carsui.js';
 import { ensureGarage } from './systems/garage.js';
-import { initHud, updateHud, drawMinimap, setPrompt, toast } from './ui/hud.js';
+import { initHud, updateHud, drawMinimap, drawCarIcon, setPrompt, toast } from './ui/hud.js';
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
 import { VOICES, DELIVERY, VOICE_DESC, previewVoice } from './music/vocal.js';
 import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, initPanels, esc } from './ui/panels.js';
@@ -555,12 +555,13 @@ function workGuide() {
     const end = cal.formatTime(t.endMinute), v = drive.vanPos(), inVan = drive.driving() && drive.vehicle().car.company;
     const timer = t.phase === 'return' ? (t.called ? '⚠ manager called' : '') : t.left > 0 ? `⏱ ${Math.ceil(t.left)}s` : '⏱ LATE';
     const vanT = v && !v.other ? { x: v.x, z: v.z } : null;
-    if (R.interior) return { timer, kind: t.phase === 'return' ? 'return' : 'getvan', place, end, target: exitT(), called: !!t.called };
-    if (t.phase === 'return') return inVan || !vanT ? { timer, kind: 'return', place, end, called: !!t.called, target: { x: t.x, z: t.z } } : { timer, kind: 'backinvan', place, end, returning: true, target: vanT };
-    if (inVan) return { timer, kind: 'drive', place, end, target: { x: t.x, z: t.z } };
-    if (!t.drops && vanT && Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z) < 40 && Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > 40) return { timer, kind: 'getvan', place, end, target: vanT };
-    if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45 || !vanT) return { timer, kind: 'drop', place, end, target: { x: t.x, z: t.z } };
-    return { timer, kind: 'backinvan', place, end, target: vanT };
+    const vanAway = vanT && !inVan && !R.interior ? Math.round(Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z)) : null;
+    if (R.interior) return { timer, vanAway, kind: t.phase === 'return' ? 'return' : 'getvan', place, end, target: exitT(), called: !!t.called };
+    if (t.phase === 'return') return inVan || !vanT ? { timer, vanAway, kind: 'return', place, end, called: !!t.called, target: { x: t.x, z: t.z } } : { timer, vanAway, kind: 'backinvan', place, end, returning: true, target: vanT };
+    if (inVan) return { timer, vanAway, kind: 'drive', place, end, target: { x: t.x, z: t.z } };
+    if (!t.drops && vanT && Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z) < 40 && Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > 40) return { timer, vanAway, kind: 'getvan', place, end, target: vanT };
+    if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45 || !vanT) return { timer, vanAway, kind: 'drop', place, end, target: { x: t.x, z: t.z } };
+    return { timer, vanAway, kind: 'backinvan', place, end, target: vanT };
   }
   if (j.shiftDay === cal.dayIndex()) return null;   // between clocking in and the shift screen
   const sh = jobs.nextShift(); if (!sh || sh.day !== cal.dayIndex()) return null;
@@ -813,8 +814,10 @@ function openMap(taxi = false) {
   for (const i of R.city.interactables) if (i.target === 'work') dot(i.x, i.z, '#3a7bd5', 7);
   if (s.job && s.job.task) dot(s.job.task.x, s.job.task.z, '#f2a20c', 7);
   for (const [bx, bz] of Object.values(TAXI_STANDS)) { const c = blockCenter(bx, bz); dot(c.x + 34, c.z + 30, '#ffffff', 4); }
+  { const c = drive.parkedPos(); if (c) { const [u, v] = R.city.toMap(c.x, c.z, 520); drawCarIcon(g, u, v, '#5fb0ff', 1.4); }
+    const vn = drive.vanPos(); if (vn && !vn.other && !vn.driving) { const [u, v] = R.city.toMap(vn.x, vn.z, 520); drawCarIcon(g, u, v, '#ffffff', 1.4); } }
   if (outdoors) dot(px, pz, '#3ad1ff', 8);
-  g.fillStyle = '#f6efe6'; g.font = 'bold 13px Archivo, sans-serif'; g.fillText('yellow home · red 24/7 store · blue jobs · white taxi · cyan you', 10, 510);
+  g.fillStyle = '#f6efe6'; g.font = 'bold 13px Archivo, sans-serif'; g.fillText(`yellow home · red store · blue jobs · cyan you${drive.parkedPos() ? ' · 🚗 blue: your car' : ''}${drive.vanPos() ? ' · 🚗 white: work van' : ''}`, 10, 510);
 }
 function openShop() {
   const s = game.state;
@@ -1018,6 +1021,8 @@ function frame() {
     }
     for (const i of R.city.interactables) if (i.target === 'work') dots.push({ x: i.x, z: i.z, color: '#3a7bd5', r: 8, label: 'J', edge: !!(s.job && s.job.id === i.job) });
     if (s.job && s.job.task) dots.push({ x: s.job.task.x, z: s.job.task.z, color: '#f2a20c', r: 10, label: 'D', edge: true });
+    { const c = drive.parkedPos(); if (c) dots.push({ x: c.x, z: c.z, color: '#5fb0ff', icon: 'car', edge: true });
+      const v = drive.vanPos(); if (v && !v.other && !v.driving) dots.push({ x: v.x, z: v.z, color: '#ffffff', icon: 'car', edge: true }); }
     for (const p of R.peds.list) if (!p.free && p.state !== 'dead') dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
     dots.unshift(...street.mapDots().filter((d) => d.ring)); dots.push(...street.mapDots().filter((d) => !d.ring));
     const it_ = intro.introTarget(); if (it_) dots.push({ x: it_.x, z: it_.z, color: '#ffd23f', r: 11, label: '!', edge: true, ring: true });

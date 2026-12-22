@@ -92,7 +92,8 @@ export function enter() {
   if (veh) return false;
   const P = ctx.R.player.pos;
   if (vanParked && Math.hypot(vanParked.car.pos.x - P.x, vanParked.car.pos.z - P.z) < 3.6 && (!parked || Math.hypot(vanParked.car.pos.x - P.x, vanParked.car.pos.z - P.z) < Math.hypot(parked.car.pos.x - P.x, parked.car.pos.z - P.z))) {
-    const v = vanParked.car; veh = new Vehicle(v, garage.statsOf(v), vanParked.mesh); veh.place(v.pos.x, v.pos.z, v.pos.ry); vanParked = null;
+    const v = vanParked.car;
+    veh = new Vehicle(v, garage.statsOf(v), vanParked.mesh); veh.place(v.pos.x, v.pos.z, v.pos.ry); vanParked = null;
     ctx.R.player.avatar.visible = false; garage.ensureGarage().driving = true; ctx.R.cam.yaw = v.pos.ry + Math.PI; hud(true);
     bus.emit('carEnter', { car: v, van: true }); return true;
   }
@@ -165,4 +166,6 @@ export function towHome(id) {
   return { ok: true, text: 'Towed to your place. Get it to the mechanic soon.' };
 }
 // Is the active car (parked or driven) within d metres of (x,z)?
+// Your own car's spot while you're on foot (for the map), or null.
+export function parkedPos() { return !veh && parked ? { x: parked.car.pos.x, z: parked.car.pos.z } : null; }
 export function carNear(x, z, d = 25) { const c = veh ? { x: veh.x, z: veh.z } : parked ? parked.car.pos : null; return !!c && Math.hypot(c.x - x, c.z - z) < d; }

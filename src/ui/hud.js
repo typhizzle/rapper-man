@@ -43,6 +43,16 @@ export function updateHud(whereText) {
   }
 }
 // Draws the rotating minimap centred on the player.
+// A GTA-style car icon (side view) for vehicle markers on the minimap and the big map.
+export function drawCarIcon(g, x, y, color, sz = 1) {
+  g.save(); g.translate(x, y); g.scale(sz, sz);
+  g.fillStyle = '#1a0a0e'; g.beginPath(); g.arc(0, 0, 12, 0, Math.PI * 2); g.fill();
+  g.fillStyle = color; g.strokeStyle = '#1a0a0e'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(-8.5, 3); g.lineTo(-8.5, -1); g.lineTo(-5.5, -1.8); g.lineTo(-3, -5.5); g.lineTo(3.5, -5.5); g.lineTo(6, -1.8); g.lineTo(8.5, -1); g.lineTo(8.5, 3); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#1a0a0e'; g.fillRect(-2.6, -4.6, 2.3, 2.9); g.fillRect(0.6, -4.6, 2.5, 2.9);
+  g.beginPath(); g.arc(-4.8, 3.6, 2.3, 0, Math.PI * 2); g.arc(4.8, 3.6, 2.3, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
 export function drawMinimap(city, px, pz, yaw, extraDots = [], playerRot = 0) {
   const W = mm.width, ctx = mctx, src = city.mapCanvas;
   const view = 220; // metres across
@@ -63,6 +73,7 @@ export function drawMinimap(city, px, pz, yaw, extraDots = [], playerRot = 0) {
     let [x, y] = rot(d.x, d.z); const dx = x - W / 2, dy = y - W / 2, r = Math.hypot(dx, dy), max = W / 2 - 12;
     if (r > max) { if (!d.edge) continue; x = W / 2 + dx / r * max; y = W / 2 + dy / r * max; }
     if (d.ring) { ctx.strokeStyle = d.ringColor || 'rgba(80,140,255,.8)'; ctx.fillStyle = d.ringFill || 'rgba(80,140,255,.12)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, d.ring * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    if (d.icon === 'car') { drawCarIcon(ctx, x, y, d.color, 1.35); continue; }
     ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(x, y, d.r || 7, 0, Math.PI * 2); ctx.fill();
     if (d.label) { ctx.fillStyle = '#111'; ctx.font = 'bold 13px Archivo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.label, x, y + 1); }
   }
