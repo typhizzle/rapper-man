@@ -544,6 +544,8 @@ intro.initIntro({
     return best ? { x: best.x, z: best.z } : null; },
   openHelp: () => openMenu('guide'),
   work: () => workGuide(),
+  busy: () => panelOpen() || miniOpen() || stageOpen() || dialogOpen() || drive.driving(),
+  popup: (title, html) => openPanel(`<div class="howto"><h2>${esc(title)}</h2>${html}<div class="row"><button class="gold" data-action="close">Got it</button></div></div>`, () => {}),
 });
 // What the player should be doing for their job right now (for the intro card), or null when off the clock.
 function workGuide() {
@@ -859,7 +861,7 @@ function openMenu(view = 'main') {
         <div class="item"><div><b>Day job</b><small>${s.job ? `${esc(jobs.JOBS[s.job.id].title)} at ${esc(R.theme.work[s.job.id])} · ${s.job.shifts} shifts · ${money(s.job.earned)} earned` : 'None. Workplaces are blue J markers on the map.'}</small></div></div>
         <div class="item"><div><b>Home</b><small>${esc(prop.homeInfo(s).name)}${prop.homeInfo(s).rentWeekly ? ` · rent ${money(prop.homeInfo(s).rentWeekly)}/week, charged Mondays` : ' · owned'}</small></div><button data-action="phone" data-app="homes">Homes</button></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
-      </div>
+      </div><p class="muted" style="text-align:right;font-size:12px">V 0.0.0002</p>
       <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="guide">Game guide</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div>`,
     people: `<h2>People you've met</h2><div class="list">${Object.values(s.contacts).sort((a, b) => b.friendship - a.friendship).map((k) => `<div class="item"><div><b>${esc(k.name)}</b><small>${esc(talk.relationshipLabel(k.friendship))} · friendship ${k.friendship} · ${esc(k.job)} · ${esc(R.theme.districts[k.district] || k.district)} · talked ${k.talks}×${k.knowsYouRap ? ' · knows you rap' : ''}</small></div></div>`).join('') || '<p>Nobody yet. Walk up to people and press E to talk.</p>'}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth <b>${money(life.netWorth().total)}</b> (property equity ${money(life.netWorth().property)}, businesses ${money(life.netWorth().business)}) · Bills about ${money(life.weeklyBills())}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,

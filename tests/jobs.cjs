@@ -33,6 +33,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 
   // ---- restaurant: Tue–Sat 11 AM – 4 PM. Day 0 is a Monday. ----
   await openDoor('restaurant'); await page.click('[data-action="apply"]'); await sleep(250);
+  ok(/first shift is/.test(await panel()) && await ev(() => !__rm.jobs.canStart().ok && /just got hired/.test(__rm.jobs.shiftStatus().why)), 'hired today: first shift is the next workday');
+  await ev(() => { __rm.game.state.job.hiredDay -= 1; });
   ok(/Mon–Fri, 11:00 AM – 4:00 PM/.test(await panel()), 'restaurant shows its schedule');
   await close();
   // Work app: this week's schedule, weekends off
@@ -62,7 +64,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(await ev(() => __rm.game.state.job.missStreak) === 1, 'skipping Wednesday counts as a missed shift');
   // ---- retail: Mon–Fri 9 AM – 3 PM; arrive 20 minutes late on Thursday ----
   await openDoor('restaurant'); await page.click('[data-action="quit"]'); await sleep(200); await close();
-  await openDoor('retail'); await page.click('[data-action="apply"]'); await sleep(250);
+  await openDoor('retail'); await page.click('[data-action="apply"]'); await ev(() => { __rm.game.state.job.hiredDay -= 1; }); await sleep(250);
   ok(/starts at 9:00 AM/.test(await panel()), 'retail at 8 AM: not yet'); await close();
   await at(3, 9, 20); await openDoor('retail');
   console.log('   retail panel:', (await panel()).slice(-220));
@@ -71,7 +73,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(await cash() > c2 && await ev(() => { const m = __rm.cal.totalMinutes(); return m >= 3 * 1440 + 15 * 60 && m < 3 * 1440 + 15 * 60 + 5; }), 'retail paid and ended at 3:00 PM ' + await ev(() => __rm.cal.formatTime()));
   // ---- delivery: Mon–Fri 10 AM – 2 PM, with the company van ----
   await openDoor('retail'); await page.click('[data-action="quit"]'); await sleep(200); await close();
-  await at(4, 9, 58); await openDoor('delivery'); await page.click('[data-action="apply"]'); await sleep(200); await close();
+  await at(4, 9, 58); await openDoor('delivery'); await page.click('[data-action="apply"]'); await ev(() => { __rm.game.state.job.hiredDay -= 1; }); await sleep(200); await close();
   await at(4, 10, 0); await openDoor('delivery');
   const c4 = await cash(); await page.click('[data-action="start"]'); await sleep(300); await page.click('[data-action="go"]'); await sleep(300); await page.click('[data-action="start"]'); await sleep(800);
   ok(await ev(() => !!__rm.game.state.job.van && !!__rm.drive.vanPos()), 'a company van is waiting out front');

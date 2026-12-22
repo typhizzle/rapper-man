@@ -24,7 +24,8 @@ export function shiftOn(id, d = dayIndex()) { const J = JOBS[id]; if (!isWorkDay
 // The next shift you still have to work (today's if it hasn't been worked and can still be started), else the next workday's.
 export function nextShift(j = job()) {
   if (!j) return null; const now = totalMinutes(), d0 = dayIndex();
-  for (let d = d0; d < d0 + 8; d++) { const sh = shiftOn(j.id, d); if (!sh) continue; if (d === d0 && (j.lastShiftDay === d0 || j.shiftDay === d0 || now > sh.start + START_WINDOW)) continue; return sh; }
+  for (let d = d0; d < d0 + 8; d++) { const sh = shiftOn(j.id, d); if (!sh) continue; if (d <= j.hiredDay) continue;   // your first shift is the next workday after you're hired
+    if (d === d0 && (j.lastShiftDay === d0 || j.shiftDay === d0 || now > sh.start + START_WINDOW)) continue; return sh; }
   return null;
 }
 export const WEEKDAYS = WDN;
@@ -49,6 +50,7 @@ export function shiftStatus() {
   const s = game.state, j = s.job; if (!j) return { ok: false, why: 'You don\'t work here.' };
   const now = totalMinutes(), d = dayIndex(), today = shiftOn(j.id, d);
   if (j.lastShiftDay === d || j.shiftDay === d) return { ok: false, why: `You already worked today. Next shift: ${shiftLabel(nextShift())}.` };
+  if (d === j.hiredDay) return { ok: false, why: `You just got hired. Your first shift is ${shiftLabel(nextShift())}.` };
   if (!today) return { ok: false, why: `You're off today. Next shift: ${shiftLabel(nextShift())}.` };
   if (now > today.start + START_WINDOW) return { ok: false, why: `You missed today's ${formatTime(today.start)} shift. Next shift: ${shiftLabel(nextShift())}.` };
   if (s.needs.energy < 20) return { ok: false, why: 'You\'re too tired to work. Sleep first.', shift: today };

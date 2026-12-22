@@ -61,6 +61,20 @@ export function place(boxes, b, x, z, depth = 0) {
   const under = others.map((o) => ({ o, r: supportRect(o) })).filter(({ r }) => overlap(fx0, fx1, r.x0, r.x1) > 0.01 && overlap(fz0, fz1, r.z0, r.z1) > 0.01);
   const H = under.reduce((m, u) => Math.max(m, u.r.top), 0);
   b.tilt = null;
+  // Landing on a leaning box: it rests along that box's slope (friction holds it) instead of passing through it.
+  const slope = others.filter((o) => o.tilt).map((o) => ({ o, r: bounds(o) })).filter(({ r }) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.top > H - 0.02).sort((p, q) => q.r.top - p.r.top)[0];
+  if (slope && depth < 3) {
+    const o = slope.o, eo = ext(o), a = o.tilt.a, c = Math.cos(a), sn = Math.sin(a);
+    const alongX = o.tilt.axis === 'z';
+    const halfO = alongX ? eo[0] : eo[2], halfB = alongX ? e[0] : e[2];
+    // o's local "along the slope" and "up" directions in the tilt plane (horizontal, vertical)
+    const U = alongX ? [c, sn] : [c, -sn], N = alongX ? [-sn, c] : [sn, c];
+    const along = Math.max(-(halfO - halfB * 0.5), Math.min(halfO - halfB * 0.5, ((alongX ? x : z) - (alongX ? o.p[0] : o.p[2])) / U[0]));
+    const up = eo[1] + e[1];
+    const h = (alongX ? o.p[0] : o.p[2]) + U[0] * along + N[0] * up, v = o.p[1] + U[1] * along + N[1] * up;
+    b.p = alongX ? [h, v, z] : [x, v, h]; b.tilt = { axis: o.tilt.axis, a }; b.on = [o.id];
+    return { tipped: true, slid: false };
+  }
   if (H <= 0.001) { b.p = [x, e[1], z]; b.on = []; return { tipped: false, slid: depth > 0 }; }
   const sup = under.filter((u) => u.r.top >= H - 0.02);
   const rx0 = Math.max(fx0, Math.min(...sup.map((u) => u.r.x0))), rx1 = Math.min(fx1, Math.max(...sup.map((u) => u.r.x1)));

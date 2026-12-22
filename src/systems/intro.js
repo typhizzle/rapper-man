@@ -15,10 +15,10 @@ const phone = () => matchMedia('(max-width:760px)').matches;
 export function initIntro(c) {
   ctx = c;
   bus.on('uiOpened', (what) => { const s = game.state; if (!s || !s.intro || s.intro.done) return; s.intro.seen ||= {}; s.intro.seen[what] = true; });
-  bus.on('newDay', () => { const s = game.state; if (s && s.intro && !s.intro.done) { s.intro.seen ||= {}; s.intro.seen.newDay = true; } });
+  bus.on('newDay', () => { const s = game.state; if (s && s.intro && !s.intro.done) { s.intro.seen ||= {}; if (STEPS[s.intro.step] && STEPS[s.intro.step].id === 'sleep') s.intro.seen.newDay = true; } });   // only a day ended on the last step counts
 }
 
-export function startIntro(s) { s.intro = { step: 0, done: false, skipped: false, seen: {} }; }
+export function startIntro(s) { s.intro = { step: 0, v2: true, done: false, skipped: false, seen: {} }; }
 // Any save that has never had the intro (made before it existed) gets it once. Steps already done tick off on their own.
 export function freshCareer(s) { return !!s && !s.intro && !s.dead && !(s.career && s.career.established); }
 export function introActive() { const s = game.state; return !!(s && s.intro && !s.intro.done); }
@@ -29,28 +29,36 @@ const K = {
 };
 const key = (k) => `<kbd>${K[k][ctx.device()]}</kbd>`;
 const songs = (s) => (s.music && s.music.songs) || [];
+const dayIdx = () => Math.floor(game.state.calendar.minutes / 1440);
 
 export const STEPS = [
   { id: 'move', title: 'Get moving',
     text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Drag on the <b>left</b> side of the screen to walk and on the <b>right</b> side to look around.' })[ctx.device()],
     done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) },
+  { id: 'write', title: 'Write your first song', text: () => `You're a rapper, so let's make music. Press ${key('music')} to open the studio. Make a new song, pick a beat, then fill in the bars (75 words or more) or let the AI songwriter draft it. You can also import your own MP3 or WAV.`,
+    done: (s) => songs(s).some((x) => x.imported || (x.lyrics && x.lyrics.words >= 75) || x.recorded || (x.sections || []).some((sec) => (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length >= 75)) },
   { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door (follow the gold arrow) and press ${key('use')} to head out into ${ctx.cityName()}.`,
     target: () => ctx.nearest('exit'), done: () => !ctx.inInterior() },
   { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,
     done: (s) => !!s.intro.seen.map },
-  { id: 'job', title: 'Get a day job', text: () => `Rent comes out every Monday, and music won't pay at first. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Each job has set shift times: be there when your shift starts and clock in.`,
-    target: () => ctx.nearest('work'), done: (s) => !!s.job },
-  { id: 'write', title: 'Write your first song', text: () => `Press ${key('music')} to open the studio app. Make a new song, then fill in the bars (75 words or more) or let the AI songwriter draft it for you. You can also import your own MP3 or WAV.`,
-    done: (s) => songs(s).some((x) => x.imported || (x.lyrics && x.lyrics.words >= 75) || x.recorded || (x.sections || []).some((sec) => (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length >= 75)) },
   { id: 'record', title: 'Record it',
     text: () => ctx.hasGear() ? `You've got gear at home. Go to your recording setup and press ${key('use')}, then record the song.` : `You don't have gear at home yet. Follow the gold marker to a studio and press ${key('use')} to book time and record.`,
     target: () => ctx.hasGear() ? ctx.nearest('home') : ctx.nearest('studio'), done: (s) => songs(s).some((x) => x.recorded || x.imported) },
-  { id: 'release', title: 'Drop it', text: () => `Open ${key('music')} and go to <b>Release</b>. Put the song out as a single. A small promo budget helps it get heard. Most first songs start slow, and that's normal.`,
+  { id: 'release', title: 'Drop it', text: () => `Open ${key('music')} and go to <b>Release</b>. Put the song out as a single. A small promo budget helps it get heard. You can drop up to ${10} songs a day, or put more together as an EP or album.`,
     done: (s) => songs(s).some((x) => x.releaseId) },
   { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} and open the social app. Post about your new single to pull in listeners and followers.`,
     done: (s) => !!(s.social && s.social.posts && s.social.posts.length) },
+  { id: 'results', title: 'See how it did', text: (s) => songs(s).some((x) => x.stats && x.stats.day < dayIdx()) ? `Your first numbers are in. Open ${key('music')} → <b>Release</b> → <b>Stats</b> on your single to see plays, likes and new fans. Your first song always gets a few hundred curious listeners; after that it's up to quality, promotion and timing.` : `Plays and likes are counted at midnight. Keep doing your thing (or sleep) until tomorrow, then open ${key('music')} → <b>Release</b> → <b>Stats</b> to see how your first song did.`,
+    done: (s) => !!s.intro.seen.results },
   { id: 'rank', title: 'See where you stand', text: () => `Open Industry (${key('industry')}) to see the charts and your world rank among 12.56 million artists. Everyone else's careers keep moving too.`,
     done: (s) => !!s.intro.seen.industry },
+  { id: 'job', title: 'Get a day job', text: () => `Music won't pay the bills at first, and rent comes out every Monday. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Each job has set shift times: be there when your shift starts and clock in.`,
+    target: () => ctx.nearest('work'), done: (s) => !!s.job,
+    popup: () => ({ title: 'Time to get a day job', html: `<p>Your music is out there, but it won't pay the bills yet. <b>Rent comes out every Monday</b>, and food costs money too.</p>
+      <ul><li>Jobs work <b>Monday to Friday</b> with weekends off: restaurant 11 AM–4 PM, retail 9 AM–3 PM, delivery 10 AM–2 PM.</li>
+      <li>Apply at a blue <b>J</b> on the map. Your <b>first shift is the next workday</b>, so you can keep making music today.</li>
+      <li>Your schedule is in the <b>Work</b> app on your phone, and you'll get a reminder an hour before each shift.</li>
+      <li>Miss 3 shifts in a row and you're fired.</li></ul><p>Follow the gold marker to the nearest job.</p>` }) },
   { id: 'show', title: 'Book a show', text: () => `Follow the gold marker to the <b>★</b> stage and press ${key('use')}. Book an open mic, then come back that night and perform it live in the rhythm game.`,
     target: () => ctx.nearest('stage'), done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)) },
   { id: 'sleep', title: 'End the day', text: () => `Head home and use your bed to sleep, or open ${key('music')} → <b>Sim</b> to skip ahead a week. The game saves on its own.`,
@@ -109,7 +117,7 @@ function render(force) {
     const title = wt ? wt.title : st.title;
     if (title !== lastTitle) { lastTitle = title; openUntil = performance.now() + 7000; pinned = false; }
     html = wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>`
-      : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text()}</p>
+      : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text(s)}</p>
       ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
@@ -126,11 +134,16 @@ export function updateIntro(dt) {
   if (p && lastPos) moved += Math.min(2, Math.hypot(p.x - lastPos.x, p.z - lastPos.z)); lastPos = p ? { x: p.x, z: p.z } : null;
   tick += dt; if (tick < 0.25) return; tick = 0;
   if (!s.intro.done) {
+    // The steps were reordered (music first): older saves re-check from the top, and finished steps tick off on their own.
+    if (!s.intro.v2) { s.intro.v2 = true; s.intro.step = 0; }
     let guard = 0;
     while (s.intro.step < STEPS.length && STEPS[s.intro.step].done(s) && guard++ < STEPS.length) {
       s.intro.step++; moved = 0;
       bus.emit('toast', s.intro.step < STEPS.length ? `✔ ${STEPS[s.intro.step - 1].title}` : '✔ Intro complete');
     }
+    // Some steps open with a popup the first time you reach them.
+    const cur = STEPS[s.intro.step];
+    if (cur && cur.popup && !(s.intro.popped || {})[cur.id] && ctx.popup && !ctx.busy()) { (s.intro.popped ||= {})[cur.id] = true; const P = cur.popup(); ctx.popup(P.title, P.html); }
     if (s.intro.step >= STEPS.length) { s.intro.done = true; s.intro.finished = true; }
   }
   render(false);
@@ -145,7 +158,7 @@ export function introTarget() {
 
 // The help page: every step's tip, for the Game guide in the menu.
 export function guideHtml() {
-  return `<h2>Game guide</h2><div class="list">${STEPS.map((st) => `<div class="item col"><div><b>${st.title}</b><small>${st.text()}</small></div></div>`).join('')}
+  return `<h2>Game guide</h2><div class="list">${STEPS.map((st) => `<div class="item col"><div><b>${st.title}</b><small>${st.text(game.state)}</small></div></div>`).join('')}
     <div class="item col"><div><b>Beyond the basics</b><small>Cars at <b>C</b> dealerships, gas at <b>G</b>, fixes at <b>M</b>. Meet people on the street and keep in touch through your phone. Clubs and parties are <b>♪</b>. Labels, features, producers, music videos and tours are all in the studio app. Rap battles are at the <b>B</b>.</small></div></div></div>`;
 }
 export function restartIntro() { const s = game.state; startIntro(s); s.intro.step = 0; }

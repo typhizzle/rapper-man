@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const at = (h, m = 0) => ev(([h, m]) => { const s = __rm.game.state, t = __rm.cal.dayIndex() * 1440 + h * 60 + m; if (t > s.calendar.minutes) __rm.cal.advance(t - s.calendar.minutes); s.needs.energy = 100; }, [h, m]);
   // skip to the write step: move, outside, map, job (delivery)
   await ev(() => { const s = __rm.game.state; s.stats.metersWalked = 100; s.intro.seen.map = true; __rm.exitInterior(); }); await sleep(600);
-  await ev(() => { const s = __rm.game.state; s.calendar.minutes = 0; __rm.cal.advance(8 * 60); __rm.jobs.apply('delivery'); s.jobTips = { delivery: true }; }); await sleep(900);
+  await ev(() => { const s = __rm.game.state; s.calendar.minutes = 0; __rm.cal.advance(8 * 60); __rm.jobs.apply('delivery'); s.job.hiredDay -= 1; s.jobTips = { delivery: true }; }); await sleep(900);
   ok(/Write your first song/.test(await card()), 'off the clock: write your first song ' + (await card()).slice(0, 60));
   await at(9, 20); await sleep(800);
   ok(/Head to work/.test(await card()), 'an hour before: head to work');

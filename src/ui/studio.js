@@ -1,5 +1,6 @@
 // The music screens: songs + lyrics editor, AI writer, beats & producers, recording, releases,
 // diss tracks & beef, career stats, genre popularity, and simming time.
+import { bus } from '../core/events.js';
 import { game } from '../core/state.js';
 import { openPanel, closePanel, esc } from './panels.js';
 import { money } from '../systems/economy.js';
@@ -142,8 +143,10 @@ const VIEWS = {
     return `<h3>New release</h3>
       ${pool.length ? `<div class="grid2"><label>Type<select id="rType">${Object.entries(music.RELEASE_TYPES).map(([k, t]) => `<option value="${k}">${t.name} (${t.min === t.max ? t.min : `${t.min}–${t.max}`} song${t.max > 1 ? 's' : ''})</option>`).join('')}</select></label>
         <label>Title<input id="rTitle" maxlength="60" placeholder="Release title"></label>
-        <label>Promotion budget<select id="rPromo">${music.PROMO.map((p) => `<option value="${p}">${p ? money(p) : 'None'}</option>`).join('')}</select></label></div>
-        <p class="hint">Pick the songs (in track order). Singles already out can go on a project too.</p>
+        <label>Promotion budget<select id="rPromo">${music.PROMO.map((p) => `<option value="${p}">${p ? money(p) : 'None'}</option>`).join('')}</select></label>
+        ${m.releases.some((r) => r.type === 'album') ? `<label>Deluxe of (deluxe only)<select id="rBase">${m.releases.filter((r) => r.type === 'album').map((r) => `<option value="${r.id}">${esc(r.title)} (${r.songIds.length} songs)</option>`).join('')}</select></label>` : ''}</div>
+        <p class="hint">Pick the songs (in track order). Singles already out can go on a project too. A <b>deluxe edition</b> keeps every song from the album and adds the new ones you pick.</p>
+        <p class="hint">Today: ${music.recordedToday()}/${music.RECORD_PER_DAY} recordings · ${music.singlesToday()}/${music.DROP_PER_DAY} singles dropped. Want to drop more at once? Make an EP (3–12) or an album (8–50).${music.songsThisYear() >= music.FATIGUE_AFTER ? ` <b>You've put out ${music.songsThisYear()} songs this year</b>: fans are tiring out, so each new one does a little worse until January.` : music.songsThisYear() >= music.FATIGUE_AFTER - 15 ? ` You've put out ${music.songsThisYear()} songs this year. Past ${music.FATIGUE_AFTER}, fans start getting tired of so much new music.` : ''}</p>
         <div class="list">${pool.map((x) => `<label class="item check"><input type="checkbox" class="rSong" value="${x.id}"><div><b>${esc(x.title)}</b>${x.diss ? ` <span class="chip red">Diss: ${esc(x.diss)}</span>` : ''}<small>${esc(music.genreName(x.genre))} · quality ${pct(x.quality)}${x.releaseId ? ` · already out (${fmt(x.stats.total)} streams)` : ''}</small></div></label>`).join('')}</div>
         <div class="row"><button class="gold" data-action="dorelease">Release now</button><span class="muted" id="rMsg"></span></div>`
       : '<p>Record a song first. Releases need recorded songs.</p>'}
@@ -151,9 +154,10 @@ const VIEWS = {
   },
   reldetail() {
     const r = music.release(ui.relId);
+    if (r && r.day < dayIndex()) bus.emit('uiOpened', 'results');   // the intro waits until there are numbers to look at
     return `<div class="row"><button data-action="tab" data-v="release">← Releases</button></div><h3>${esc(r.title)}</h3>
       <p>${music.RELEASE_TYPES[r.type].name} · out ${esc(formatDate(r.day * 1440))} · promotion ${money(r.promo)} · you had ${fmt(r.fansAtRelease)} fans at release</p>
-      <div class="stats4"><div><b>${fmt(r.stats.day1)}</b><small>first day</small></div><div><b>${fmt(r.stats.week1)}</b><small>first week</small></div><div><b>${fmt(r.stats.streams)}</b><small>total streams</small></div><div><b>${money(r.stats.revenue)}</b><small>earned</small></div></div>
+      <div class="stats4"><div><b>${fmt(r.stats.day1)}</b><small>first day</small></div><div><b>${fmt(r.stats.week1)}</b><small>first week</small></div><div><b>${fmt(r.stats.streams)}</b><small>total streams</small></div><div><b>${money(r.stats.revenue)}</b><small>earned</small></div><div><b>${fmt(r.stats.likes || 0)}</b><small>likes</small></div></div>
       ${r.songIds.map((id) => { const x = music.song(id); return `<div class="sec"><b>${esc(x.title)}</b>${statsBlock(x)}</div>`; }).join('')}`;
   },
   beef() {
@@ -205,7 +209,7 @@ function beatRow(b, shop) {
 function trend(x) { const d = x.stats.daily; if (d.length < 6) return 'new'; const a = d.slice(-3).reduce((p, q) => p + q, 0), b = d.slice(-6, -3).reduce((p, q) => p + q, 0); return a > b * 1.15 ? '▲ rising' : a < b * 0.85 ? '▼ falling' : '– steady'; }
 function statsBlock(x) {
   const st = x.stats; if (!st) return '';
-  return `<div class="stats4"><div><b>${fmt(st.day1)}</b><small>first day</small></div><div><b>${fmt(st.week1)}</b><small>first week</small></div><div><b>${fmt(st.month1)}</b><small>first month</small></div><div><b>${fmt(st.total)}</b><small>total streams</small></div></div>
+  return `<div class="stats4"><div><b>${fmt(st.day1)}</b><small>first day</small></div><div><b>${fmt(st.week1)}</b><small>first week</small></div><div><b>${fmt(st.month1)}</b><small>first month</small></div><div><b>${fmt(st.total)}</b><small>total streams</small></div><div><b>${fmt(st.likes || 0)}</b><small>likes</small></div></div>
     <p class="muted">${trend(x)} · peak day ${fmt(st.peakDaily)} · critics ${st.criticRec}/100 · fans ${st.fanRec}/100 · earned ${money(st.revenue)} · ${fmt(st.fansGained)} new fans${st.cert ? ` · <b>${st.cert}</b>` : ''}${st.playlists.length ? ` · playlists: ${st.playlists.map((p) => esc(p.name)).join(', ')}` : ''} · chart positions arrive with world charts (Phase 3)</p>`;
 }
 function wcText(x) { const st = barStats(x.sections); return x.imported ? `${st.words} words (optional for imported songs)` : `${st.words} / ${MIN_WORDS} words${st.ready ? ' ✓' : ''} · ${st.filledBars} bars written${st.hasHook ? ' · has a hook' : ''}`; }
@@ -289,7 +293,7 @@ async function onAction(act, ds) {
     }
     case 'dorelease': {
       const ids = [...document.querySelectorAll('.rSong:checked')].map((el) => el.value);
-      const r = music.releaseMusic({ type: $('rType').value, title: $('rTitle').value.trim(), songIds: ids, promo: Number($('rPromo').value) });
+      const r = music.releaseMusic({ type: $('rType').value, title: $('rTitle').value.trim(), songIds: ids, promo: Number($('rPromo').value), baseId: $('rBase') ? $('rBase').value : null });
       if (!r.ok) { $('rMsg').textContent = r.msg; return; }
       ui.onChange && ui.onChange('release'); return go('reldetail', { relId: r.rel.id, busy: r.msg });
     }

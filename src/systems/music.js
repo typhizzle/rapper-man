@@ -5,7 +5,7 @@
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { Rng } from '../core/rng.js';
-import { dayIndex, advance } from './calendar.js';
+import { dayIndex, advance, dateOf } from './calendar.js';
 import { transact, spend, money } from './economy.js';
 import { restore } from './needs.js';
 import { barStats, MIN_WORDS } from '../music/lyrics.js';
@@ -21,10 +21,32 @@ import { buzzMult } from './socialmedia.js';
 
 export const RELEASE_TYPES = {
   single:  { name: 'Single',  min: 1, max: 1 },
-  ep:      { name: 'EP',      min: 3, max: 6 },
+  ep:      { name: 'EP',      min: 3, max: 12 },
   mixtape: { name: 'Mixtape', min: 5, max: 20 },
-  album:   { name: 'Album',   min: 8, max: 20 },
+  album:   { name: 'Album',   min: 8, max: 50 },
+  deluxe:  { name: 'Deluxe edition', min: 1, max: 30, extra: true },   // min/max count the NEW songs added to an album
 };
+export const RECORD_PER_DAY = 5;    // recording sessions a day
+export const DROP_PER_DAY = 10;     // singles you can drop in one day (more than that: make it a project)
+export const FATIGUE_AFTER = 100;   // songs a year before fans start to tire of you
+export const FIRST_SONG = { streams: 500, likes: 10 };   // everyone's first drop gets noticed by a few people
+const yearOf = (d = dayIndex()) => dateOf(d * 1440).getUTCFullYear();
+// New songs you've put out this calendar year (resets every January).
+export function songsThisYear() { const m = ensureMusic(), y = yearOf(); return m.songs.filter((x) => x.stats && yearOf(x.stats.day) === y).length; }
+// 1 until you pass 100 songs in a year, then a little lower with every extra song (floor 35%).
+export function fatigue(n = songsThisYear()) { return n < FATIGUE_AFTER ? 1 : Math.max(0.35, Math.pow(0.985, n - FATIGUE_AFTER + 1)); }
+export const SINGLES_WEEK = 30;    // singles in 7 days before fans want a project instead
+export const ALBUMS_YEAR = 6;      // albums in a year before fans tire of them
+export const singlesThisWeek = () => ensureMusic().releases.filter((r) => r.type === 'single' && r.day > dayIndex() - 7).length;
+export const albumsThisYear = () => { const y = yearOf(); return ensureMusic().releases.filter((r) => (r.type === 'album' || r.type === 'deluxe') && yearOf(r.day) === y).length; };
+// Extra tiredness for one kind of release: too many singles in a week, or too many albums in a year.
+export function kindFatigue(type) {
+  if (type === 'single') { const n = singlesThisWeek(); return n < SINGLES_WEEK ? 1 : Math.max(0.5, Math.pow(0.96, n - SINGLES_WEEK + 1)); }
+  if (type === 'album' || type === 'deluxe') { const n = albumsThisYear(); return n < ALBUMS_YEAR ? 1 : Math.max(0.4, Math.pow(0.85, n - ALBUMS_YEAR + 1)); }
+  return 1;
+}
+export const recordedToday = () => ensureMusic().songs.filter((x) => x.recorded && x.recorded.day === dayIndex()).length;
+export const singlesToday = () => ensureMusic().releases.filter((r) => r.type === 'single' && r.day === dayIndex()).length;
 export const STUDIOS = {
   home:  { name: 'Home setup',       fee: 0,   mix: 0.46, hours: 3 },
   block: { name: 'Block studio',     fee: 60,  mix: 0.63, hours: 3 },
@@ -85,6 +107,7 @@ export function canRecord(x, studioId) {
   if (studioId === 'home' && !hasGear(s)) return 'You need recording gear at home.';
   if (s.finances.cash < sessionFee(studioId)) return `A session costs ${money(sessionFee(studioId))}.`;
   if (s.needs.energy < 15) return 'You\'re too tired to record. Rest first.';
+  if (recordedToday() >= RECORD_PER_DAY) return `You've recorded ${RECORD_PER_DAY} songs today. That's the limit — come back tomorrow.`;
   return '';
 }
 // A recording session. live=true when you're there in person; simmed sessions come out a little worse.
@@ -113,35 +136,48 @@ export function record(x, studioId, { live = true } = {}) {
 }
 
 // ---------- releases ----------
-export function canRelease(type, songIds, promo) {
+export function canRelease(type, songIds, promo, baseId) {
   const T = RELEASE_TYPES[type]; if (!T) return 'Pick a release type.';
-  if (songIds.length < T.min || songIds.length > T.max) return `${T.name}s have ${T.min === T.max ? T.min : `${T.min}–${T.max}`} song${T.max > 1 ? 's' : ''}.`;
+  if (type === 'deluxe') {
+    const base = release(baseId); if (!base || base.type !== 'album') return 'Pick the album this is a deluxe edition of.';
+    if (!songIds.length) return 'Add at least one new song to the deluxe edition.';
+    if (songIds.some((id) => base.songIds.includes(id))) return 'Those songs are already on the album. Pick new ones to add.';
+    if (songIds.length > T.max) return `A deluxe edition can add up to ${T.max} songs.`;
+  } else if (songIds.length < T.min || songIds.length > T.max) return `${T.name}s have ${T.min === T.max ? T.min : `${T.min}–${T.max}`} song${T.max > 1 ? 's' : ''}.`;
+  if (type === 'single' && singlesToday() >= DROP_PER_DAY) return `You've dropped ${DROP_PER_DAY} songs today. To put out more at once, make an EP or an album.`;
   for (const id of songIds) { const x = song(id); if (!x || !x.recorded) return 'Every song has to be recorded first.'; if (x.releaseId && type === 'single') return `"${x.title}" is already out.`; }
   if (type !== 'single' && songIds.every((id) => song(id).releaseId)) return 'At least one song has to be new.';
   if (promo > 0 && game.state.finances.cash < promo) return `You don't have ${money(promo)} for promotion.`;
   return '';
 }
-export function releaseMusic({ type, title, songIds, promo = 0 }) {
+export function releaseMusic({ type, title, songIds, promo = 0, baseId }) {
   const s = game.state, m = ensureMusic(), c = s.career;
-  const err = canRelease(type, songIds, promo); if (err) return { ok: false, msg: err };
+  const err = canRelease(type, songIds, promo, baseId); if (err) return { ok: false, msg: err };
   if (promo) transact(-promo, `Promotion — ${title}`);
-  const rel = { id: nid('r'), type, title: title || song(songIds[0]).title, songIds: songIds.slice(), day: dayIndex(), promo, fansAtRelease: Math.round(c.fans), stats: { streams: 0, day1: 0, week1: 0, revenue: 0 } };
+  const base = type === 'deluxe' ? release(baseId) : null;
+  if (base) { songIds = [...base.songIds, ...songIds]; title = title || `${base.title} (Deluxe)`; }
+  const first = !m.songs.some((q) => q.stats), kf = kindFatigue(type);
+  const rel = { id: nid('r'), type, title: title || song(songIds[0]).title, songIds: songIds.slice(), day: dayIndex(), promo, fansAtRelease: Math.round(c.fans), stats: { streams: 0, day1: 0, week1: 0, revenue: 0, likes: 0 }, ...(base ? { baseId: base.id } : {}) };
   m.releases.push(rel);
-  const projectBoost = { single: 1, ep: 1.1, mixtape: 1.05, album: 1.25 }[type];
+  const projectBoost = { single: 1, ep: 1.1, mixtape: 1.05, album: 1.25, deluxe: 1.1 }[type];
   songIds.forEach((id, i) => {
     const x = song(id);
     if (x.releaseId) return;               // a single re-used on a project keeps its own run
     x.releaseId = rel.id; x.status = 'released';
     if (s.deal) x.deal = { labelId: s.deal.labelId, signedWeek: s.deal.signedWeek, royalty: s.deal.royalty, masters: s.deal.masters };
     const focus = type === 'single' ? 1 : (i === 0 ? 0.9 : 0.55) * projectBoost;
-    x.stats = startRun(x, rel, focus, promo / Math.max(1, songIds.length) * (type === 'single' ? 1 : 1.5));
+    x.stats = startRun(x, rel, focus * fatigue(songsThisYear()) * kf, promo / Math.max(1, songIds.length) * (type === 'single' ? 1 : 1.5));
+    if (first && i === 0) x.stats.bonus = { ...FIRST_SONG };
     lvl.addXp(lvl.SONG_XP_NOW, `Released "${x.title}"`);
   });
   c.lastReleaseDay = dayIndex();
   if (s.deal) rel.label = s.deal.label;
   deals.onRelease(rel);
   bus.emit('released', { rel });
-  return { ok: true, msg: `${RELEASE_TYPES[type].name} "${rel.title}" is out.`, rel };
+  if (kf < 1) bus.emit('toast', type === 'single' ? 'Fans are tired of singles. They want an album.' : 'Fans are worn out on albums this year.');
+  const kindMsg = kf < 1 ? (type === 'single' ? ` Fans are tired of singles — that's ${singlesThisWeek()} this week. They want to see you put together an EP or an album.` : ` That's ${albumsThisYear()} albums this year. Fans are worn out on albums, so this one won't hit as hard.`) : '';
+  const tired = fatigue() < 1 ? ` You've dropped ${songsThisYear()} songs this year, so fans are getting tired of so much new music.` : '';
+  return { ok: true, msg: `${RELEASE_TYPES[type].name} "${rel.title}" is out.${first ? ' Your first song! A few hundred people will check it out to see what you\'re about.' : ''}${kindMsg}${tired}`, rel };
 }
 // Decide the song's hidden trajectory and starting reach.
 function startRun(x, rel, focus, promo) {
@@ -164,7 +200,7 @@ function startRun(x, rel, focus, promo) {
   const critic = Math.round(Math.max(5, Math.min(98, q * 88 + r.float(-12, 12))));
   const fanRec = Math.round(Math.max(5, Math.min(99, q * 82 + (streamFactor(x.genre, s.cityId) - 1) * 40 + r.float(-12, 12))));
   return { day: rel.day, traj, base: Math.max(3, base), fanShare: fanReach / reach, viralDay: r.int(3, 45), viralMag: r.float(8, 60), resDay: r.int(120, 520), resMag: r.float(3, 9),
-    day1: 0, week1: 0, month1: 0, total: 0, daily: [], peakDaily: 0, revenue: 0, playlists: [], cert: null, criticRec: critic, fanRec, fansGained: 0 };
+    day1: 0, week1: 0, month1: 0, total: 0, likes: 0, daily: [], peakDaily: 0, revenue: 0, playlists: [], cert: null, criticRec: critic, fanRec, fansGained: 0 };
 }
 // The song's everyday shape (without spikes).
 function curve(st, d) {
@@ -202,6 +238,10 @@ export function simulateDay(day = dayIndex()) {
     const cv = st.base * curve(st, d), core = cv * (fs + (1 - fs) * pl), spk = st.base * (1 - fs) * spike(st, d) * pl;
     let n = (core + spk + catalogue) * mult;
     n = Math.max(0, Math.round(n));
+    // First song: 500 extra plays over its first three days and 10 likes from people curious about a new artist.
+    let bonusN = 0; if (st.bonus && d < 3) { bonusN = d < 2 ? Math.round(st.bonus.streams / 3) : st.bonus.streams - 2 * Math.round(st.bonus.streams / 3); n += bonusN; }
+    const likes = Math.round(n * (0.006 + 0.03 * x.quality * x.quality) * r.float(0.7, 1.3)) + (st.bonus && d === 0 ? st.bonus.likes : 0);
+    st.likes = (st.likes || 0) + likes;
     if (st.traj === 'viral' && d === st.viralDay) news.push(`"${x.title}" is blowing up on social media!`);
     if (st.traj === 'resurgence' && d === st.resDay - 10) news.push(`"${x.title}" is getting a second life — people are rediscovering it.`);
     st.total += n; if (d === 0) st.day1 = n; if (d < 7) st.week1 += n; if (d < 30) st.month1 += n;
@@ -213,9 +253,9 @@ export function simulateDay(day = dayIndex()) {
     const conv = (0.008 + 0.016 * x.quality) * Math.max(0.03, 1 - c.fans / 3e8);   // the world only has so many listeners
     // Only listeners who weren't fans already can become fans (plus a little word of mouth); catalogue
     // plays are existing fans. Viral spikes and playlists reach new people, so they convert in full.
-    const fresh = (cv * ((1 - fs) * pl + fs * 0.04) + spk) * mult;
+    const fresh = (cv * ((1 - fs) * pl + fs * 0.04) + spk) * mult + bonusN;
     const f = fresh * conv; st.fansGained += f; fansToday += f;
-    const rel = release(x.releaseId); if (rel) { rel.stats.streams += n; if (d === 0) rel.stats.day1 += n; if (d < 7) rel.stats.week1 += n; rel.stats.revenue += rev; }
+    const rel = release(x.releaseId); if (rel) { rel.stats.likes = (rel.stats.likes || 0) + likes; rel.stats.streams += n; if (d === 0) rel.stats.day1 += n; if (d < 7) rel.stats.week1 += n; rel.stats.revenue += rev; }
     recordPlayerStreams(x.genre, n);
     const units = st.total / 150; const cert = CERTS.find(([u]) => units >= u);
     if (cert && st.cert !== cert[1]) { st.cert = cert[1]; news.push(`"${x.title}" is certified ${cert[1]}!`); lvl.addXp(/Diamond/.test(cert[1]) ? 3 : /Multi|\d×/.test(cert[1]) ? 1.5 : /Platinum/.test(cert[1]) ? 1 : 0.5, `"${x.title}" ${cert[1]}`); }
