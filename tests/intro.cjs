@@ -35,7 +35,7 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await page.keyboard.press('KeyM'); await sleep(300); await page.keyboard.press('Escape'); ok(await waitStep(page, 'job'), 'opening the map finishes step 3');
     ok(await page.evaluate(() => /\d+ m/.test(document.getElementById('introCard').textContent)), 'job step shows distance to the nearest J');
     await page.screenshot({ path: OUT + '/intro-pc-job.png' });
-    await page.evaluate(() => window.__rm.jobs.apply('retail')); ok(await waitStep(page, 'write'), 'getting a job finishes step 4');
+    await page.evaluate(() => window.__rm.jobs.apply('restaurant')); ok(await waitStep(page, 'write'), 'getting a job finishes step 4');
     await page.evaluate(() => { const m = window.__rm.music; const x = m.newSong('First One', 'trap'); x.sections[0].bars = Array(16).fill('I came up from the bottom with a dream and a plan tonight'); });
     ok(await waitStep(page, 'record'), 'writing 75+ words finishes step 5');
     ok(await page.evaluate(() => /studio/i.test(document.getElementById('introCard').textContent)), 'record step points to a studio (no home gear)');

@@ -54,6 +54,22 @@ export const STEPS = [
     target: () => ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
 ];
 
+// While you're working (or your shift is about to start), the card coaches the shift instead of the next step.
+// ctx.work() → { kind, place, target, start, end } or null.
+function workTip() {
+  const w = ctx.work && ctx.work(); if (!w) return null;
+  const T = {
+    soon: ['Head to work', `Your shift at <b>${w.place}</b> starts at <b>${w.start}</b>. Follow the gold marker and be there on time. The next step of the intro will wait.`],
+    clockin: ['Clock in', `Your shift at <b>${w.place}</b> has started. Walk up to the door and press ${key('use')}, then tap <b>Clock in</b>. You can be up to an hour late, but it hurts your rating.`],
+    minigame: ['On the clock', `Work the shift: follow the instructions on screen. When it's over you get paid and the intro picks back up.`],
+    getvan: ['Get in the work van', `The white company van is parked out front. Walk up to it and press ${key('use')} to get in.`],
+    drive: ['Make your deliveries', `Drive to the <b>orange beam</b>. Park close, get out (${key('use')}), and walk up to the door to drop the package before the timer runs out. Your shift ends at <b>${w.end}</b>.`],
+    drop: ['Drop the package', `Get out of the van and walk to the door under the orange beam, then press ${key('use')} to deliver it.`],
+    backinvan: ['Get back in the van', `Walk back to the work van and press ${key('use')} to get in. ${w.returning ? 'Your shift is over: the van goes back to the depot.' : 'Your next drop is waiting.'}`],
+    return: ['Return the van', `Your shift is over. Drive the van back to <b>${w.place}</b> (blue beam) and park it out front to clock out and get paid.${w.called ? ' Your manager already called — hurry.' : ''}`],
+  }[w.kind];
+  return T && { title: T[0], text: T[1], target: w.target };
+}
 function ensureCard() {
   if (card) return card;
   card = document.createElement('div'); card.id = 'introCard';
@@ -83,8 +99,9 @@ function render(force) {
   if (s.intro.finished) {
     html = `<div class="iHead"><b>That's the basics</b></div><p>You're on your own now. A few more things to try: buy a car at a <b>C</b> dealership, meet people and date through your contacts, hit the <b>♪</b> clubs and parties, sign with a label, shoot music videos, and battle at the <b>B</b>.</p><p class="iSmall">Open the menu (${key('menu')}) → <b>Game guide</b> any time to read these tips again.</p><div class="iRow"><button data-i="finish" class="gold">Got it</button></div>`;
   } else {
-    const st = STEPS[s.intro.step];
-    html = `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b></div><p>${st.text()}</p>${arrow(st.target && st.target())}
+    const wt = workTip(), st = STEPS[s.intro.step];
+    html = wt ? `<div class="iHead"><span class="iNum work">💼 On the clock</span><b>${wt.title}</b></div><p>${wt.text}</p>${arrow(wt.target)}`
+      : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b></div><p>${st.text()}</p>${arrow(st.target && st.target())}
       ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
@@ -111,6 +128,7 @@ export function updateIntro(dt) {
 // The current target for the minimap marker, or null.
 export function introTarget() {
   const s = game.state; if (!ctx || !s || !s.intro || s.intro.done) return null;
+  const wt = workTip(); if (wt) return wt.target || null;
   const st = STEPS[s.intro.step]; return st && st.target ? st.target() : null;
 }
 

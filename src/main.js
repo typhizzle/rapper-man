@@ -543,7 +543,31 @@ intro.initIntro({
     for (const i of R.city.interactables) { const ok = kind === 'home' ? ((i.target === 'home' || i.target === 'prop') && i.mine) : i.target === kind; if (!ok) continue; const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i; } }
     return best ? { x: best.x, z: best.z } : null; },
   openHelp: () => openMenu('guide'),
+  work: () => workGuide(),
 });
+// What the player should be doing for their job right now (for the intro card), or null when off the clock.
+function workGuide() {
+  const s = game.state, j = s.job; if (!j || crime.inPrison() || !R.city) return null;
+  const place = R.theme.work[j.id], t = j.task, exitT = () => { const ex = R.interior && R.interior.points.find((q) => q.kind === 'exit'); return ex ? { x: ex.x, z: ex.z, inside: true } : null; };
+  const door = () => { if (R.interior) return exitT(); const d = R.city.interactables.find((i) => i.target === 'work' && i.job === j.id); return d ? { x: d.x, z: d.z } : null; };
+  if (miniOpen()) return { kind: 'minigame', place };
+  if (t) {
+    const end = cal.formatTime(t.endMinute), v = drive.vanPos(), inVan = drive.driving() && drive.vehicle().car.company;
+    const vanT = v && !v.other ? { x: v.x, z: v.z } : null;
+    if (R.interior) return { kind: t.phase === 'return' ? 'return' : 'getvan', place, end, target: exitT(), called: !!t.called };
+    if (t.phase === 'return') return inVan || !vanT ? { kind: 'return', place, end, called: !!t.called, target: { x: t.x, z: t.z } } : { kind: 'backinvan', place, end, returning: true, target: vanT };
+    if (inVan) return { kind: 'drive', place, end, target: { x: t.x, z: t.z } };
+    if (!t.drops && vanT && Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z) < 40 && Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > 40) return { kind: 'getvan', place, end, target: vanT };
+    if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45 || !vanT) return { kind: 'drop', place, end, target: { x: t.x, z: t.z } };
+    return { kind: 'backinvan', place, end, target: vanT };
+  }
+  if (j.shiftDay === cal.dayIndex()) return null;   // between clocking in and the shift screen
+  const sh = jobs.nextShift(); if (!sh || sh.day !== cal.dayIndex()) return null;
+  const now = cal.totalMinutes();
+  if (now >= sh.start) return { kind: 'clockin', place, start: cal.formatTime(sh.start), target: door() };
+  if (now >= sh.start - 60) return { kind: 'soon', place, start: cal.formatTime(sh.start), target: door() };
+  return null;
+}
 life.initLife({ jobHowTo: (id) => jobHowTo(id), travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry() });
 
 // Music screens. Buying home gear rebuilds the room so the gear appears.
