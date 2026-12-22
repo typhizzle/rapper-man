@@ -85,7 +85,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await page.keyboard.press('KeyE'); await sleep(400);   // get out
   // the van is parked a few blocks away while you deliver
   await ev(() => { const v = __rm.game.state.job.van, sp = __rm.drive.curbSpot(v.pos.x + 120, v.pos.z + 60); v.pos = { x: sp.x, z: sp.z, ry: sp.ry }; __rm.drive.refreshVan(); });
-  for (let k = 0; k < 2; k++) { await ev(() => { const t = __rm.game.state.job.task; __rm.R.player.place(t.x, 0.15, t.z, 0); }); await sleep(300); await page.keyboard.press('KeyE'); await sleep(300); }
+  for (let k = 0; k < 2; k++) { await ev(() => { const t = __rm.game.state.job.task; t.carry = t.pkg; __rm.R.player.place(t.x, 0.15, t.z, 0); }); await sleep(300); await page.keyboard.press('KeyE'); await sleep(300); }
   ok(await ev(() => __rm.game.state.job.task.drops) === 2, 'two drops delivered');
   // save + reload mid-shift: task and van survive
   await ev(() => __rm.saveNow('t')); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await sleep(400); await page.click('[data-slot="4"][data-do="continue"]'); await sleep(900);
