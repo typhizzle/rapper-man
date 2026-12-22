@@ -16,6 +16,8 @@ export function initIntro(c) {
 }
 
 export function startIntro(s) { s.intro = { step: 0, done: false, skipped: false, seen: {} }; }
+// Any save that has never had the intro (made before it existed) gets it once. Steps already done tick off on their own.
+export function freshCareer(s) { return !!s && !s.intro && !s.dead && !(s.career && s.career.established); }
 export function introActive() { const s = game.state; return !!(s && s.intro && !s.intro.done); }
 
 const K = {
@@ -28,7 +30,7 @@ const songs = (s) => (s.music && s.music.songs) || [];
 export const STEPS = [
   { id: 'move', title: 'Get moving',
     text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Drag on the <b>left</b> side of the screen to walk and on the <b>right</b> side to look around.' })[ctx.device()],
-    done: () => moved > 2.5 },
+    done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) },
   { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door and press ${key('use')} to head out into ${ctx.cityName()}.`,
     done: () => !ctx.inInterior() },
   { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,

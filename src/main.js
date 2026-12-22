@@ -158,7 +158,9 @@ function renderSlots() {
 $('slots').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-slot]'); if (!b) return;
   const n = Number(b.dataset.slot);
-  if (b.dataset.do === 'continue') { setSlot(n); startGame(slotSaves[n].s); return; }
+  if (b.dataset.do === 'continue') { setSlot(n); const sv = slotSaves[n].s, fresh = intro.freshCareer(sv) && !/[?&]nointro\b/.test(location.search);
+    if (fresh) intro.startIntro(sv);
+    startGame(sv); if (fresh) { saveNow('intro'); showWelcome(sv); } return; }
   if (slotSaves[n] && !(armed.n === n && Date.now() - armed.t < 4000)) { armed = { n, t: Date.now() }; renderSlots(); setTimeout(() => { if (R.mode === 'title') renderSlots(); }, 4100); return; }
   armed = { n: 0, t: 0 }; setSlot(n);
   if (!est.unlocked(Object.values(slotSaves))) { R.pendingEst = null; startCreator(); return; }

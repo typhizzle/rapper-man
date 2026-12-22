@@ -82,6 +82,11 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
   { const page = await b.newPage({ viewport: { width: 1280, height: 720 } });
     await newCareer(page); await page.evaluate(() => { delete window.__rm.game.state.intro; window.__rm.saveNow('t'); }); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
     await page.click('[data-slot="1"][data-do="continue"]').catch(() => page.click('[data-slot="1"]')); await sleep(1500);
-    ok(await page.evaluate(() => !window.__rm.game.state.intro && (!document.getElementById('introCard') || document.getElementById('introCard').classList.contains('hidden'))), 'existing saves get no intro'); await page.close(); }
+    ok(await page.evaluate(() => !!window.__rm.game.state.intro && /Welcome to/.test(document.getElementById('panelCard').textContent)), 'an old save with no intro gets the welcome + intro');
+    await page.evaluate(() => { const s = window.__rm.game.state; delete s.intro; s.music.songs.push({ id: 'x', releaseId: 'r1', sections: [] }); s.stats.metersWalked = 500; window.__rm.saveNow('t'); }); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
+    await page.click('[data-slot="1"][data-do="continue"]').catch(() => page.click('[data-slot="1"]')); await sleep(1500);
+    ok(await page.evaluate(() => !!window.__rm.game.state.intro && window.__rm.intro.STEPS[window.__rm.game.state.intro.step || 0] !== undefined), 'an old save with a release also gets the intro');
+    await page.evaluate(() => document.querySelector('#panelCard [data-action="close"]').click()); await page.evaluate(() => window.__rm.exitInterior()); await sleep(1500);
+    ok(await page.evaluate(() => window.__rm.game.state.intro.step >= 2), 'steps already done tick off on their own'); await page.close(); }
   await b.close(); console.log(fails ? `INTRO FAIL (${fails})` : 'INTRO DONE');
 })();
