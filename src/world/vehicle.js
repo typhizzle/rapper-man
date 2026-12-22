@@ -24,6 +24,7 @@ const SHAPE = {
   suv:    { w: 2.0,  bh: 0.85, l: 4.95, ch: 0.72, cl: 2.9, co: -0.3, gc: 0.38, wr: 0.42 },
   boxsuv: { w: 2.0,  bh: 0.9,  l: 4.7, ch: 0.8,  cl: 2.6, co: -0.4,  gc: 0.42, wr: 0.44 },
   truck:  { w: 2.05, bh: 0.85, l: 5.6, ch: 0.75, cl: 1.7, co: 0.75,  gc: 0.45, wr: 0.45 },
+  van:    { w: 2.05, bh: 0.95, l: 5.4, ch: 0.9,  cl: 1.3, co: 1.55,  gc: 0.3,  wr: 0.38 },
 };
 export function shapeOf(modelId) { return SHAPE[model(modelId)?.body] || SHAPE.sedan; }
 
@@ -45,6 +46,13 @@ export function buildCar(modelId, opts = {}) {
   for (const sx of [-1, 1]) add(body, box(0.06, S.ch, 0.12), P, sx * (hw - 0.12), cy, S.co + S.cl / 2 - 0.06);
   for (const sx of [-1, 1]) add(body, box(0.06, S.ch, 0.14), P, sx * (hw - 0.12), cy, S.co - S.cl / 2 + 0.07);
   // truck bed
+  if (S === SHAPE.van) {   // tall cargo box behind the cab, with a company stripe and rear doors
+    const cargoL = S.l - S.cl - 0.55, cz = -hl + cargoL / 2 + 0.02, top = y0 + S.bh + S.ch + 0.12;
+    add(body, box(S.w, S.ch + 0.12, cargoL), P, 0, y0 + S.bh + (S.ch + 0.12) / 2, cz);
+    for (const sx of [-1, 1]) add(body, box(0.03, 0.32, cargoL * 0.86), flat(0xf2a20c), sx * (hw + 0.005), y0 + S.bh + 0.38, cz);
+    add(body, box(0.03, S.ch, 0.03), flat(0x333333), 0, y0 + S.bh + S.ch / 2, -hl - 0.01);
+    add(body, box(S.w - 0.12, 0.05, cargoL - 0.1), P, 0, top + 0.02, cz);
+  }
   if (S === SHAPE.truck) { add(body, box(S.w, 0.5, 2.2), P, 0, y0 + S.bh + 0.25, -hl + 1.1); add(body, box(S.w - 0.24, 0.48, 2.0), flat(0x222222), 0, y0 + S.bh + 0.27, -hl + 1.1); }
   // spoiler on sports/super
   if (/sports|super/.test(model(modelId)?.body)) { add(body, box(S.w - 0.2, 0.05, 0.32), P, 0, y0 + S.bh + 0.32, -hl + 0.22); for (const sx of [-0.6, 0.6]) add(body, box(0.05, 0.3, 0.08), flat(0x111111), sx, y0 + S.bh + 0.16, -hl + 0.25); }

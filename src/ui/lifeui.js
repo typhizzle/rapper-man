@@ -215,7 +215,7 @@ function calendar() {
   if (s.family.pregnancy) items.push(`👶 <b>${esc(dayStr(s.family.pregnancy.dueDay))}</b> — Baby due (${s.family.pregnancy.dueDay - cal.dayIndex()} days)`);
   if (rel.weddingToday()) items.push('💒 <b>Today</b> — your wedding! <button class="gold" data-action="app" data-app="wedding">Go</button>');
   const p = rel.partner(); if (p) { const since = cal.dayIndex() - (p.lastDateDay ?? p.since ?? cal.dayIndex()); if (since > 6) items.push(`❤ ${esc(p.name)} hasn't had a date in ${since} days`); }
-  for (const it of agenda.items()) if (it.kind !== 'party' && it.kind !== 'baby') items.push(`${{ show: '🎤', awards: '🏆', wedding: '💍' }[it.kind] || '•'} <b>${esc(cal.formatDate(it.day * 1440))}</b> — ${esc(it.text)}`);
+  for (const it of agenda.items()) if (it.kind !== 'party' && it.kind !== 'baby') items.push(`${{ show: '🎤', awards: '🏆', wedding: '💍', job: '💼' }[it.kind] || '•'} <b>${esc(cal.formatDate(it.day * 1440))}</b> — ${esc(it.text)}`);
   items.push(`🏠 Rent/bills charged every Monday (${money(weeklyBills())}/week)`);
   const wk = ['Friday & Saturday nights: house parties in the hood', 'Clubs open 9 PM – 3 AM', 'Restaurants 11 AM – 11 PM'];
   return { html: `<h2>📅 Calendar</h2><p>${cal.formatDate()}</p><div class="list">${items.map((i) => `<div class="item"><div>${i}</div></div>`).join('')}</div><div class="row"><button data-action="ext" data-fn="sim">Sim until the next event…</button></div><h3>Around town</h3><div class="list">${wk.map((w) => `<div class="item"><small>${w}</small></div>`).join('')}</div><div class="row">${back()}</div>` };

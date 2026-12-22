@@ -35,7 +35,7 @@ export const STEPS = [
     target: () => ctx.nearest('exit'), done: () => !ctx.inInterior() },
   { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,
     done: (s) => !!s.intro.seen.map },
-  { id: 'job', title: 'Get a day job', text: () => `Rent comes out every Monday, and music won't pay at first. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Shifts are short minigames that pay cash.`,
+  { id: 'job', title: 'Get a day job', text: () => `Rent comes out every Monday, and music won't pay at first. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Each job has set shift times: be there when your shift starts and clock in.`,
     target: () => ctx.nearest('work'), done: (s) => !!s.job },
   { id: 'write', title: 'Write your first song', text: () => `Press ${key('music')} to open the studio app. Make a new song, then fill in the bars (75 words or more) or let the AI songwriter draft it for you. You can also import your own MP3 or WAV.`,
     done: (s) => songs(s).some((x) => x.imported || (x.lyrics && x.lyrics.words >= 75) || x.recorded || (x.sections || []).some((sec) => (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length >= 75)) },

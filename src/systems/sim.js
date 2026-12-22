@@ -37,7 +37,7 @@ export function simDays(days, focus, { promoPerDay = 0, fromNow = false } = {}) 
   try {
   for (let d = 0; d < days; d++) {
     const dow = (dayIndex() % 7);                      // 0 = Monday
-    if (focus === 'work' && s.job && dow < 5) {
+    if (focus === 'work' && s.job && jobs.isWorkDay(s.job.id) && !s.job.task) {
       s.needs.energy = 100; s.job.lastShiftDay = -1;
       const res = jobs.finishShift({ performance: r.float(0.5, 0.72), tips: 0, drops: s.job.id === 'delivery' ? r.int(5, 9) : 0, hoursPassed: 0 });
       shifts++; earned += res.pay; if (!s.job) log.push('You got fired while simming.');

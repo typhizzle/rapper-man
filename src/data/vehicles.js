@@ -21,6 +21,7 @@ export const MODELS = [
   { id: 'escalade',  name: 'Bastion Grande',     cat: 'suv',     body: 'suv',    price: 98_000,  top: 58, accel: 7.2, handling: 0.6,  brake: 11, tank: 90, burn: 14, weekly: 210, seats: 7 },
   { id: 'gwagon',    name: 'Fortress Bunker',    cat: 'suv',     body: 'boxsuv', price: 152_000, top: 61, accel: 8.0, handling: 0.57, brake: 12, tank: 100, burn: 17, weekly: 320, seats: 5 },
   // Trucks
+  { id: 'workvan',   name: 'Company delivery van', cat: 'work', body: 'van', price: 0, top: 40, accel: 4.6, handling: 0.5, brake: 9, tank: 80, burn: 11, weekly: 0, seats: 2 },   // lent for delivery shifts, never sold
   { id: 'hauler',    name: 'Workhorse Hauler',   cat: 'truck',   body: 'truck',  price: 38_000,  top: 50, accel: 6.0, handling: 0.52, brake: 10, tank: 90, burn: 14, weekly: 80,  seats: 3 },
   { id: 'raptor',    name: 'Desert Scorpion XL',  cat: 'truck',   body: 'truck',  price: 79_000,  top: 58, accel: 7.6, handling: 0.56, brake: 11, tank: 110, burn: 17, weekly: 170, seats: 5 },
   // Supercars

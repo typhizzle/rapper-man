@@ -13,6 +13,7 @@ import { N } from '../data/districts.js';
 let ctx = null;          // { scene, R, toast, save }
 let parked = null;       // { car, mesh } of the active car while you're on foot
 let veh = null;          // Vehicle while driving
+let vanParked = null;    // { car, mesh } the company van lent for a delivery shift, while you're on foot
 const displays = [];
 const $ = (id) => document.getElementById(id);
 
@@ -45,6 +46,17 @@ export function refreshParked() {
   const mesh = buildCar(c.model, { color: c.color, mods: c.mods }); mesh.position.set(c.pos.x, 0, c.pos.z); mesh.rotation.y = c.pos.ry;
   ctx.scene.add(mesh); parked = { car: c, mesh };
 }
+// The company van (job.van) parked where you left it, in the city it's in.
+export function refreshVan() {
+  if (vanParked) { vanParked.mesh.removeFromParent(); vanParked = null; }
+  if (!ctx || !ctx.R.city) return;
+  const s = game.state, v = s.job && s.job.van; if (!v || (veh && veh.car === v) || v.cityId !== s.cityId) return;
+  const mesh = buildCar(v.model, { color: v.color }); mesh.position.set(v.pos.x, 0, v.pos.z); mesh.rotation.y = v.pos.ry;
+  ctx.scene.add(mesh); vanParked = { car: v, mesh };
+}
+// Where the van is right now (driving it or parked), or null.
+export function vanPos() { const v = game.state.job && game.state.job.van; if (!v) return null; if (veh && veh.car === v) return { x: veh.x, z: veh.z, driving: true }; return v.cityId === game.state.cityId ? { x: v.pos.x, z: v.pos.z, driving: false } : { other: true }; }
+export function removeVan() { if (vanParked) { vanParked.mesh.removeFromParent(); vanParked = null; } if (veh && veh.car.company) { const pl = ctx.R.player, p = veh.exitPoint(), w = ctx.R.world.resolve(p.x, p.z, 0.4); veh.mesh.removeFromParent(); veh = null; pl.place(w.x, ctx.R.world.groundY(w.x, w.z), w.z, pl.rotY); pl.avatar.visible = true; garage.ensureGarage().driving = false; hud(false); } }
 // Display cars in front of dealerships.
 export function refreshDisplays() {
   for (const m of displays) m.removeFromParent(); displays.length = 0;
@@ -58,24 +70,33 @@ export function refreshDisplays() {
     });
   }
 }
-export function clearAll() { if (parked) parked.mesh.removeFromParent(); parked = null; if (veh) veh.mesh.removeFromParent(); veh = null; for (const m of displays) m.removeFromParent(); displays.length = 0; hud(false); }
+export function clearAll() { if (parked) parked.mesh.removeFromParent(); parked = null; if (vanParked) vanParked.mesh.removeFromParent(); vanParked = null; if (veh) veh.mesh.removeFromParent(); veh = null; for (const m of displays) m.removeFromParent(); displays.length = 0; hud(false); }
 
 // Focus: "Get in" when you're next to your parked car.
 export function focus(px, pz) {
-  if (veh || !parked) return null;
+  if (veh) return null;
+  if (vanParked && Math.hypot(vanParked.car.pos.x - px, vanParked.car.pos.z - pz) < 3.6 && (!parked || Math.hypot(vanParked.car.pos.x - px, vanParked.car.pos.z - pz) < Math.hypot(parked.car.pos.x - px, parked.car.pos.z - pz))) return { type: 'car', label: 'Get in the work van' };
+  if (!parked) return null;
   const c = parked.car, d = Math.hypot(c.pos.x - px, c.pos.z - pz);
   if (d > 3.4) return null;
   return { type: 'car', label: c.wrecked ? `${model(c.model).name} is wrecked — call a tow from your phone (Garage)` : `Get in your ${model(c.model).name}` };
 }
 // Keep people from walking through the parked car (and display cars).
 export function push(x, z, r) {
-  const list = [...displays.map((m) => m)]; if (parked) list.push(parked.mesh);
+  const list = [...displays.map((m) => m)]; if (parked) list.push(parked.mesh); if (vanParked) list.push(vanParked.mesh);
   for (const m of list) { const dx = x - m.position.x, dz = z - m.position.z, s = Math.sin(m.rotation.y), co = Math.cos(m.rotation.y); const lx = dx * co - dz * s, lz = dx * s + dz * co; const S = m.userData.shape, hx = S.w / 2 + r, hz = S.l / 2 + r;
     if (Math.abs(lx) < hx && Math.abs(lz) < hz) { let nlx = lx, nlz = lz; if (hx - Math.abs(lx) < hz - Math.abs(lz)) nlx = Math.sign(lx || 1) * hx; else nlz = Math.sign(lz || 1) * hz; x = m.position.x + nlx * co + nlz * s; z = m.position.z - nlx * s + nlz * co; } }
   return { x, z };
 }
 export function enter() {
-  if (!parked || veh) return false;
+  if (veh) return false;
+  const P = ctx.R.player.pos;
+  if (vanParked && Math.hypot(vanParked.car.pos.x - P.x, vanParked.car.pos.z - P.z) < 3.6 && (!parked || Math.hypot(vanParked.car.pos.x - P.x, vanParked.car.pos.z - P.z) < Math.hypot(parked.car.pos.x - P.x, parked.car.pos.z - P.z))) {
+    const v = vanParked.car; veh = new Vehicle(v, garage.statsOf(v), vanParked.mesh); veh.place(v.pos.x, v.pos.z, v.pos.ry); vanParked = null;
+    ctx.R.player.avatar.visible = false; garage.ensureGarage().driving = true; ctx.R.cam.yaw = v.pos.ry + Math.PI; hud(true);
+    bus.emit('carEnter', { car: v, van: true }); return true;
+  }
+  if (!parked) return false;
   const c = parked.car; if (c.wrecked) { ctx.toast('It won\'t start. Call a tow from the Garage app on your phone.'); return false; }
   veh = new Vehicle(c, garage.statsOf(c), parked.mesh); veh.place(c.pos.x, c.pos.z, c.pos.ry); parked = null;
   ctx.R.player.avatar.visible = false; garage.ensureGarage().driving = true;
@@ -89,7 +110,8 @@ export function exit(force = false) {
   if (!force && Math.abs(veh.v) > 3) { ctx.toast('Slow down before you get out.'); return false; }
   const c = veh.car, p = veh.exitPoint(), w = ctx.R.world.resolve(p.x, p.z, 0.4);
   c.pos = { x: veh.x, z: veh.z, ry: veh.ry }; c.cityId = game.state.cityId;
-  parked = { car: c, mesh: veh.mesh }; veh = null;
+  if (c.company) vanParked = { car: c, mesh: veh.mesh }; else parked = { car: c, mesh: veh.mesh };
+  veh = null; bus.emit('carExit', { car: c, van: !!c.company });
   const pl = ctx.R.player; pl.place(w.x, ctx.R.world.groundY(w.x, w.z), w.z, c.pos.ry); pl.avatar.visible = true;
   garage.ensureGarage().driving = false; hud(false); ctx.save && ctx.save('car');
   return true;
@@ -105,7 +127,7 @@ export function update(dt, frozen) {
   if (res.hit > 4) {
     const dmg = Math.min(40, (res.hit - 3) * 1.6); garage.damage(c, dmg);
     bus.emit('carCrash', { speed: res.hit, traffic: !!res.traffic, x: veh.x, z: veh.z });
-    if (c.wrecked) { ctx.toast('Your car is wrecked. Call a tow from the Garage app.', 4000); exit(true); return res.moved; }
+    if (c.wrecked) { if (c.company) { exit(true); bus.emit('vanWrecked', {}); return res.moved; } ctx.toast('Your car is wrecked. Call a tow from the Garage app.', 4000); exit(true); return res.moved; }
     if (res.hit > 12) ctx.toast(`Crash! Condition ${Math.round(c.condition)}%`, 1800);
   }
   // people in the way: they jump aside; at speed they get hit (the crime system decides what that means)

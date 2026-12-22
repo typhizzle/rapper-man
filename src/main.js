@@ -245,7 +245,7 @@ function startGame(s) {
   const loc = s.player.location || 'interior:home';
   if (loc.startsWith('interior:')) enterInterior(loc.slice(9), true);
   else { useCity(); const p = s.player.pos || homeDoor(); R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, s.player.rotY || 0); R.cam.snap(R.player.pos, R.player.rotY + Math.PI); }
-  if (!R.interior) { drive.refreshParked(); drive.refreshDisplays(); }
+  if (!R.interior) { drive.refreshParked(); drive.refreshVan(); drive.refreshDisplays(); }
   showDropMarker();
   R.mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing');
   resize(); startAutosave();
@@ -311,7 +311,7 @@ function exitInterior() {
   const door = k === 'home' ? homeDoorIt() : k === 'own' ? R.city.interactables.find((i) => i.target === 'prop' && i.prop === prop.prop(arg)?.type) : k === 'venue' ? R.city.interactables.find((i) => i.target === 'venue' && i.venue === arg) : storeDoor(arg);
   const p = door ? { x: door.x + Math.sin(door.ry) * 0.6, z: door.z + Math.cos(door.ry) * 0.6 } : (s.player.cityPos || homeDoor());
   const ry = door ? door.ry : 0;
-  drive.refreshParked(); drive.refreshDisplays();
+  drive.refreshParked(); drive.refreshVan(); drive.refreshDisplays();
   R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, ry + Math.PI);
 }
 
@@ -328,8 +328,8 @@ function findFocus() {
     return null;
   }
   const task = game.state.job && game.state.job.task;
-  if (task && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
-  if (drive.driving()) return { type: 'exitcar', label: 'Get out of the car' };
+  if (task && task.phase !== 'return' && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
+  if (drive.driving()) return { type: 'exitcar', label: drive.vehicle().car.company ? 'Get out of the van' : 'Get out of the car' };
   const rf = street.focus(px, pz); if (rf) return rf;
   const cf = drive.focus(px, pz); if (cf) return cf;
   let best = null, bd = 2;
@@ -395,7 +395,7 @@ function placeAtDoor(target) {
   const d = R.city.interactables.find((i) => i.target === target) || homeDoorIt() || R.city.interactables[0];
   const x = d.x + Math.sin(d.ry) * 1.2, z = d.z + Math.cos(d.ry) * 1.2;
   R.player.place(x, R.city.groundY(x, z), z, d.ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, d.ry + Math.PI);
-  game.state.player.pos = { x, y: 0, z }; drive.refreshParked(); drive.refreshDisplays();
+  game.state.player.pos = { x, y: 0, z }; drive.refreshParked(); drive.refreshVan(); drive.refreshDisplays();
 }
 // Fade your own character when the camera is squeezed against a wall, so it never blocks the view.
 let fadeMats = null, fadeAv = null;
@@ -563,44 +563,66 @@ function sleep() {
 }
 
 // ---------------- day jobs ----------------
+// Shifts run on a fixed weekly schedule (jobs.js). A big banner marks the start and end of every shift.
+function shiftBanner(title, sub, tone = 'gold', ms = 3800) {
+  const el = $('shiftBanner'); el.className = `sb-${tone}`; el.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+  clearTimeout(shiftBanner.t); shiftBanner.t = setTimeout(() => el.classList.add('hidden'), ms);
+}
 function openJob(id) {
   const s = game.state, J = jobs.JOBS[id], place = R.theme.work[id], j = s.job;
   const mine = j && j.id === id;
   const pay = id === 'delivery' ? `${money(J.perDrop + (mine ? j.level * jobs.RAISE : 0))} per drop + tips` : `${money(J.wage + (mine ? j.level * jobs.RAISE : 0))}/hour · ${J.hours}-hour shifts`;
-  const why = mine ? jobs.canStart() : '';
+  const st = mine ? jobs.shiftStatus() : null, t = mine && j.task;
+  const vanHere = t && t.phase === 'return' && vanAtDepot();
+  let action = '';
+  if (t) action = t.phase === 'return'
+    ? `<p class="hint">${vanHere ? 'The van is back. Clock out to get paid.' : 'Bring the van back and park it out front to clock out.'}</p><div class="row">${vanHere ? '<button class="gold" data-action="clockout">Clock out</button>' : ''}<button class="ghost" data-action="close">Leave</button></div>`
+    : `<p>You're on a delivery shift until ${cal.formatTime(t.endMinute)}.</p><div class="row"><button class="ghost" data-action="endEarly">End the shift early</button><button class="ghost" data-action="close">Leave</button></div>`;
+  else if (mine) action = `${st.ok ? `<p class="hint">${st.late ? `You're ${st.late} minutes late. Clock in now.` : 'Your shift is starting. Clock in.'}</p>` : `<p class="hint">${esc(st.why)}</p>`}
+    <div class="row">${st.ok ? '<button class="gold" data-action="start">Clock in</button>' : st.early && st.wait <= 120 ? `<button class="gold" data-action="wait">Wait for your shift (${st.wait} min)</button>` : ''}<button class="ghost" data-action="quit">Quit job</button><button class="ghost" data-action="close">Leave</button></div>`;
   const body = mine
-    ? `<div class="list"><div class="item"><div><b>You work here</b><small>${j.shifts} shifts · ${money(j.earned)} earned · rating ${j.rating}/100 · next raise after ${jobs.RAISE_EVERY - (j.goodShifts % jobs.RAISE_EVERY)} more good shifts</small></div></div></div>
-       ${j.task ? '<p>You\'re on a delivery shift right now.</p>' : why ? `<p class="hint">${esc(why)}</p>` : ''}
-       <div class="row">${j.task ? '<button class="gold" data-action="endDelivery">End delivery shift</button>' : `<button class="gold" data-action="start" ${why ? 'disabled' : ''}>Start shift</button>`}<button class="ghost" data-action="quit">Quit job</button><button class="ghost" data-action="close">Leave</button></div>`
+    ? `<div class="list"><div class="item"><div><b>Your schedule</b><small>${esc(jobs.scheduleText(id))} · next: ${esc(jobs.shiftLabel(jobs.nextShift()) || 'none')}</small></div></div>
+       <div class="item"><div><b>You work here</b><small>${j.shifts} shifts · ${money(j.earned)} earned · rating ${j.rating}/100${j.missStreak ? ` · ${j.missStreak} missed in a row (${jobs.MISSES_TO_FIRE} and you're fired)` : ''} · next raise after ${jobs.RAISE_EVERY - (j.goodShifts % jobs.RAISE_EVERY)} more good shifts</small></div></div></div>${action}`
     : j ? `<p>You already work as a ${esc(jobs.JOBS[j.id].title.toLowerCase())} at ${esc(R.theme.work[j.id])}. Quit that job first to work here.</p><div class="row"><button class="ghost" data-action="close">Leave</button></div>`
-    : `<div class="row"><button class="gold" data-action="apply">Apply — start today</button><button class="ghost" data-action="close">Leave</button></div>`;
+    : `<p class="hint">Schedule: ${esc(jobs.scheduleText(id))}. Miss ${jobs.MISSES_TO_FIRE} shifts in a row and you're fired.</p><div class="row"><button class="gold" data-action="apply">Apply</button><button class="ghost" data-action="close">Leave</button></div>`;
   openPanel(`<h2>${esc(place)}</h2><p><b>${esc(J.title)}</b> · ${esc(pay)}</p><p>${esc(J.blurb)}</p>${body}`, (act) => {
-    if (act === 'apply') { const r = jobs.apply(id); toast(r.msg, 4500); saveNow('job'); return openJob(id); }
-    if (act === 'quit') { if (s.job && s.job.task) endDelivery(true); toast(jobs.quit()); saveNow('job'); return openJob(id); }
-    if (act === 'endDelivery') { closePanel(); return endDelivery(true); }
+    if (act === 'apply') { const r = jobs.apply(id); toast(r.msg, 7000); saveNow('job'); return openJob(id); }
+    if (act === 'quit') { if (s.job && s.job.task) { if (s.job.van) return toast('Bring the van back before you quit.'); endDelivery(); } toast(jobs.quit()); saveNow('job'); return openJob(id); }
+    if (act === 'endEarly') { closePanel(); return toReturnPhase(true); }
+    if (act === 'clockout') { closePanel(); return endDelivery(); }
+    if (act === 'wait') { const w = jobs.shiftStatus(); if (!w.early) return openJob(id); cal.advance(w.wait); toast(`You waited ${w.wait} minutes. It's ${cal.formatTime()}.`); return openJob(id); }
     if (act === 'start') {
-      if (jobs.canStart()) return;
-      closePanel();
-      const done = (res) => { const r = jobs.finishShift({ ...res, hoursPassed: J.hours }); toast(r.msg, 6000); saveNow('shift'); };
-      if (id === 'restaurant') runRestaurant(place, done);
-      else if (id === 'retail') runRetail(place, done);
-      else startDelivery();
+      const w = jobs.shiftStatus(); if (!w.ok) return openJob(id);
+      closePanel(); s.job.shiftDay = w.shift.day;
+      if (w.late) { s.job.rating = Math.max(0, s.job.rating - 4); }
+      shiftBanner('SHIFT STARTED', `${J.title} · ${place} · ${cal.formatTime(w.shift.start)} – ${cal.formatTime(w.shift.end)}${w.late ? ` · ${w.late} min late` : ''}`);
+      const done = (res) => {
+        const hrs = Math.max(0, (w.shift.end - cal.totalMinutes()) / 60);
+        const r = jobs.finishShift({ ...res, hoursPassed: hrs });
+        shiftBanner('SHIFT OVER', `${cal.formatTime()} · earned ${money(r.pay)}`, 'green', 4500); toast(r.msg, 6500); saveNow('shift');
+      };
+      if (id === 'delivery') return startDelivery(w.shift);
+      setTimeout(() => { if (id === 'restaurant') runRestaurant(place, done); else runRetail(place, done); }, 1400);
     }
   });
 }
-// Delivery shifts are played in the city: carry a package to a door before the timer runs out.
+// Delivery shifts are played in the city: drive the company van to a door and drop the package before the timer runs out.
 let dropMarker = null;
-function startDelivery() {
-  const s = game.state;
-  s.job.task = { endMinute: cal.totalMinutes() + jobs.JOBS.delivery.hours * 60, drops: 0, onTime: 0, tips: 0 };
-  nextDrop(); toast('Delivery shift started. Follow the orange marker.', 4500); saveNow('shift');
+const depotIt = () => R.city && R.city.interactables.find((i) => i.target === 'work' && i.job === 'delivery');
+function vanAtDepot() { const v = drive.vanPos(), d = depotIt(); return !!(v && !v.other && d && Math.hypot(v.x - d.x, v.z - d.z) < 18); }
+function startDelivery(sh) {
+  const s = game.state, d = depotIt(), sp = drive.curbSpot(d.x, d.z);
+  s.job.task = { phase: 'deliver', endMinute: sh.end, drops: 0, onTime: 0, tips: 0 };
+  s.job.van = { id: 'workvan', company: true, model: 'workvan', color: '#f3efe6', fuel: 80, condition: 100, miles: 0, mods: {}, pos: { x: sp.x, z: sp.z, ry: sp.ry }, cityId: s.cityId };
+  drive.refreshVan(); nextDrop();
+  toast('Your work van is parked out front. Hop in and follow the orange marker.', 5000); saveNow('shift');
 }
 function nextDrop() {
   const t = game.state.job.task, px = R.player.pos.x, pz = R.player.pos.z;
-  const cands = R.city.doors.filter((d) => { const dist = Math.hypot(d.x - px, d.z - pz); return dist > 70 && dist < 240; });
+  const cands = R.city.doors.filter((d) => { const dist = Math.hypot(d.x - px, d.z - pz); return dist > 90 && dist < 300; });
   const d = cands[Math.floor(Math.random() * cands.length)] || R.city.doors[0];
   const dist = Math.hypot(d.x - px, d.z - pz);
-  Object.assign(t, { x: d.x, z: d.z, district: d.d, limit: Math.round(dist / 3.4 + 25), left: Math.round(dist / 3.4 + 25) });
+  Object.assign(t, { x: d.x, z: d.z, district: d.d, limit: Math.round(dist / 6 + 30), left: Math.round(dist / 6 + 30) });
   showDropMarker();
 }
 function showDropMarker() {
@@ -608,9 +630,10 @@ function showDropMarker() {
   if (dropMarker) { dropMarker.removeFromParent(); dropMarker = null; }
   if (!t || !R.city) return;
   dropMarker = new THREE.Group();
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xf2a20c, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+  const col = t.phase === 'return' ? 0x3a7bd5 : 0xf2a20c;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
   beam.position.y = 20; dropMarker.add(beam);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2a20c }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col }));
   ring.position.y = 0.2; dropMarker.add(ring);
   dropMarker.position.set(t.x, 0, t.z); R.city.group.add(dropMarker);
 }
@@ -619,26 +642,81 @@ function deliverDrop() {
   t.drops++; const onTime = t.left > 0; if (onTime) t.onTime++;
   const tip = onTime ? Math.max(1, Math.round((t.left / t.limit) * 6)) : 0; t.tips += tip;
   toast(onTime ? `Delivered! +${money(jobs.wageOf())}${tip ? ` and ${money(tip)} tip` : ''}` : `Delivered late. +${money(jobs.wageOf())}, no tip.`);
-  if (cal.totalMinutes() >= t.endMinute) return endDelivery(false);
+  if (cal.totalMinutes() >= t.endMinute) return toReturnPhase(false);
   nextDrop(); saveNow('drop');
 }
-function endDelivery(early) {
+// Shift time is up (or you ended early): take the van back to the depot.
+function toReturnPhase(early) {
+  const s = game.state, t = s.job && s.job.task; if (!t || t.phase === 'return') return;
+  if (!s.job.van) return endDelivery();   // a shift from an old save, played on foot
+  const d = depotIt(); Object.assign(t, { phase: 'return', x: d.x, z: d.z, district: R.city.districtAt(d.x, d.z), endedEarly: early, returnBy: cal.totalMinutes() });
+  showDropMarker();
+  shiftBanner(early ? 'SHIFT ENDED EARLY' : 'SHIFT OVER', `Bring the van back to ${R.theme.work.delivery} to clock out`, 'blue', 5000);
+  saveNow('shift');
+}
+function endDelivery() {
   const s = game.state, t = s.job && s.job.task; if (!t) return;
   s.job.task = null; if (dropMarker) { dropMarker.removeFromParent(); dropMarker = null; }
-  const perf = t.drops ? (t.onTime / t.drops) * Math.min(1, t.drops / 6) : 0;
+  drive.removeVan(); s.job.van = null;
+  let perf = t.drops ? (t.onTime / t.drops) * Math.min(1, t.drops / 6) : 0;
+  if (t.called) { perf *= 0.5; s.job.rating = Math.max(0, s.job.rating - 10); }
   const r = jobs.finishShift({ performance: perf, tips: t.tips, drops: t.drops, hoursPassed: 0 });
-  toast(`${early ? 'You ended the shift early. ' : 'Shift over. '}${t.drops} drops. ${r.msg}`, 6500); saveNow('shift');
+  shiftBanner('CLOCKED OUT', `${t.drops} drops · earned ${money(r.pay)}`, 'green', 4500);
+  toast(`${t.called ? 'Your manager is not happy the van came back late. ' : ''}${r.msg}`, 6500); saveNow('shift');
 }
+function vanGone(reason) {   // wrecked, or the police took it back
+  const s = game.state, t = s.job && s.job.task;
+  if (dropMarker) { dropMarker.removeFromParent(); dropMarker = null; }
+  drive.removeVan(); if (s.job) { s.job.van = null; s.job.task = null; }
+  return t;
+}
+bus.on('vanWrecked', () => {
+  const s = game.state, t = vanGone(); if (!s.job) return;
+  transact(-250, 'Damage to the company van'); s.job.rating = Math.max(0, s.job.rating - 20);
+  const r = jobs.finishShift({ performance: 0.1, tips: 0, drops: t ? t.drops : 0, hoursPassed: 0 });
+  shiftBanner('VAN WRECKED', `The company towed it and docked you ${money(250)}`, 'red', 5000); toast(r.msg, 6000); saveNow('shift');
+});
 function updateDelivery(dt, paused) {
-  const el = $('task'), t = game.state.job && game.state.job.task;
-  if (!t) { el.classList.add('hidden'); return; }
-  if (!paused) t.left -= dt;
-  if (cal.totalMinutes() >= t.endMinute + 30) endDelivery(false); // shift long over (e.g. slept)
-  const d = Math.round(Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z));
-  const mins = Math.max(0, Math.round(t.endMinute - cal.totalMinutes()));
+  const el = $('task'), s = game.state, j = s.job, t = j && j.task;
+  if (!t) { el.classList.toggle('hidden', !updateShiftHint(el)); return; }
+  t.phase ||= 'deliver';
+  const now = cal.totalMinutes();
+  if (t.phase === 'deliver') {
+    if (!paused) t.left -= dt;
+    if (now >= t.endMinute) toReturnPhase(false);
+  }
+  if (t.phase === 'return') {
+    if (vanAtDepot() && !drive.driving()) { toast('Van returned. Go inside the depot to clock out, or keep it parked here.', 3500); endDelivery(); return; }
+    // overdue: the manager calls 30 minutes after the shift, the police get called 24 hours after that
+    if (!t.called && now > t.endMinute + 30) { t.called = now; shiftBanner('📞 YOUR MANAGER', '"Where\'s the van? Bring it back to the depot now."', 'red', 6000); toast(`Your manager called: bring the van back to ${R.theme.work.delivery}. If it's not back in 24 hours, they're calling the police.`, 8000); saveNow('vancall'); }
+    if (t.called && now > t.called + 1440) {
+      vanGone(); s.job = null;
+      if (drive.driving()) drive.exit(true);
+      crime.startPrison(2); enterInterior('prison');
+      shiftBanner('ARRESTED', 'Your job reported the van stolen. 2 days in prison.', 'red', 6000);
+      toast('The company reported the van stolen. You lost the job and got 2 days in prison.', 8000); saveNow('vanarrest'); return;
+    }
+  }
+  const d = R.interior ? null : Math.round(Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z));
+  const mins = Math.max(0, Math.round(t.endMinute - now));
   el.classList.remove('hidden');
-  el.innerHTML = `Deliver to ${esc(R.theme.districts[t.district] || '')} · ${d} m · <span class="${t.left < 0 ? 'late' : ''}">${t.left > 0 ? Math.ceil(t.left) + 's' : 'LATE'}</span><br><small>${t.drops} drops · shift ends in ${Math.floor(mins / 60)}h ${mins % 60}m</small>`;
+  el.innerHTML = t.phase === 'return'
+    ? `Bring the van back to ${esc(R.theme.work.delivery)}${d != null ? ` · ${d} m` : ''}<br><small>${t.called ? `<span class="late">Manager called. Police in ${Math.max(0, Math.round((t.called + 1440 - now) / 60))}h</span>` : `Shift over at ${cal.formatTime(t.endMinute)} · ${t.drops} drops`}</small>`
+    : `Deliver to ${esc(R.theme.districts[t.district] || '')}${d != null ? ` · ${d} m` : ''} · <span class="${t.left < 0 ? 'late' : ''}">${t.left > 0 ? Math.ceil(t.left) + 's' : 'LATE'}</span><br><small>${t.drops} drops · shift ends ${cal.formatTime(t.endMinute)} (${Math.floor(mins / 60)}h ${mins % 60}m)</small>`;
 }
+// Upcoming-shift line at the top of the screen (2 hours before, until the start window closes), plus reminders.
+function updateShiftHint(el) {
+  const s = game.state, j = s.job; if (!j || crime.inPrison()) return false;
+  const sh = jobs.nextShift(); if (!sh) return false;
+  const now = cal.totalMinutes(), d = cal.dayIndex(), place = R.theme.work[j.id];
+  if (sh.day !== d || now < sh.start - 120) return false;
+  if (now >= sh.start - 60 && j.remindDay !== d) { j.remindDay = d; toast(`Reminder: your ${jobs.JOBS[j.id].title.toLowerCase()} shift at ${place} starts at ${cal.formatTime(sh.start)}.`, 6000); }
+  if (now >= sh.start && j.nagDay !== d) { j.nagDay = d; shiftBanner('YOUR SHIFT HAS STARTED', `Get to ${place} and clock in by ${cal.formatTime(sh.start + jobs.START_WINDOW)}`, 'blue', 5000); }
+  const m = Math.round(sh.start - now);
+  el.innerHTML = now < sh.start ? `Shift at ${esc(place)} · ${cal.formatTime(sh.start)}<br><small>starts in ${m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`}</small>` : `<span class="late">Your shift started at ${cal.formatTime(sh.start)}</span><br><small>Clock in at ${esc(place)} by ${cal.formatTime(sh.start + jobs.START_WINDOW)}</small>`;
+  return true;
+}
+bus.on('newDay', () => { const s = game.state; if (!s || !s.job) return; const out = jobs.checkMissed(!!game.simming); for (const m of out) toast(m, 7000); });
 
 // ---------------- dialogue ----------------
 function startTalk(ped) {

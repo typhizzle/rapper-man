@@ -1,72 +1,107 @@
-// Plays each job for real: restaurant + retail minigames (answers read from the screen), delivery in the world.
+// Plays each job for real on its weekly schedule: restaurant + retail minigames (answers read from the screen),
+// delivery in the world with the company van, including returning it late and not returning it at all.
 const { chromium } = require('playwright');
 const OUT = process.argv[2] || '/tmp/claude-0/s/276319733315/scratchpad';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await (await b.newContext({ viewport: { width: 1280, height: 760 } })).newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const ev = (f, a) => page.evaluate(f, a);
   await page.goto('http://localhost:8765/index.html?nointro'); await page.waitForSelector('#title:not(.hidden)'); await sleep(400);
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await sleep(300);
   await page.click('[data-slot="4"][data-do="new"]'); await page.fill('#f_artistName', 'Worker Bee'); await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(500);
-  await ev(() => { const e = __rm.R.interior.points.find((p) => p.kind === 'exit'); __rm.R.player.place(e.x, 0, e.z, Math.PI); }); await sleep(100); await page.keyboard.press('KeyE'); await sleep(400);
+  await ev(() => __rm.exitInterior()); await sleep(400);
   const goDoor = (job) => ev((job) => { const d = __rm.R.city.interactables.find((i) => i.target === 'work' && i.job === job); __rm.R.player.place(d.x, 0.15, d.z, d.ry + Math.PI); }, job);
+  const openDoor = async (job) => { await goDoor(job); await sleep(250); await page.keyboard.press('KeyE'); await sleep(350); };
   const cash = () => ev(() => __rm.game.state.finances.cash);
-  // ---- restaurant ----
-  await goDoor('restaurant'); await sleep(300);
-  console.log('prompt:', await page.textContent('#prompt'));
-  await page.keyboard.press('KeyE'); await sleep(300); await page.click('[data-action="apply"]'); await sleep(200);
-  const c0 = await cash(), m0 = await ev(() => __rm.cal.totalMinutes());
+  const at = (day, h, m = 0) => ev(([day, h, m]) => { const s = __rm.game.state; s.calendar.minutes = Math.max(s.calendar.minutes, s.calendar.minutes); const target = day * 1440 + h * 60 + m; if (target > s.calendar.minutes) __rm.cal.advance(target - s.calendar.minutes); s.needs.energy = 100; s.needs.hunger = 100; }, [day, h, m]);
+  const panel = () => page.textContent('#panelCard').catch(() => '');
+  const banner = () => ev(() => { const e = document.getElementById('shiftBanner'); return e.classList.contains('hidden') ? '' : e.textContent; });
+  const close = () => ev(() => { const c = document.querySelector('#panelCard [data-action="close"]'); if (c) c.click(); });
+  async function playMini(kind) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 66000 && !(await page.isVisible('#mDone'))) {
+      if (kind === 'restaurant') { const order = (await page.textContent('#mini .ticket b').catch(() => '')).split(' + ').map((x) => x.trim()).filter(Boolean); for (const it of order) await page.click(`#mini [data-item="${it}"]`).catch(() => {}); await page.click('#mServe').catch(() => {}); await sleep(250); }
+      else { const n = await page.$$eval('#mini [data-i]', (bs) => bs.length).catch(() => 0); for (let i = 0; i < n; i++) await page.click(`#mini [data-i="${i}"]`).catch(() => {});
+        const right = await ev(() => { const t = document.querySelector('#mini .ticket'); if (!t) return -1; const m = t.textContent.match(/Total \$([\d.]+).*pays \$([\d.]+)/); if (!m) return -1; const ch = Math.round((parseFloat(m[2]) - parseFloat(m[1])) * 100) / 100; return [...document.querySelectorAll('#mini [data-o]')].findIndex((x) => Math.abs(parseFloat(x.textContent.replace('$', '')) - ch) < 0.001); });
+        if (right >= 0) await page.click(`#mini [data-o="${right}"]`).catch(() => {}); await sleep(150); }
+    }
+    await page.waitForSelector('#mDone', { timeout: 10000 }); await page.click('#mDone'); await sleep(400);
+  }
+
+  // ---- restaurant: Tue–Sat 11 AM – 4 PM. Day 0 is a Monday. ----
+  await openDoor('restaurant'); await page.click('[data-action="apply"]'); await sleep(250);
+  ok(/Tue–Sat, 11:00 AM – 4:00 PM/.test(await panel()), 'restaurant shows its schedule');
+  ok(/off today/.test(await panel()) && !(await page.$('#panelCard [data-action="start"]')), 'Monday: off, no clock-in button');
+  await close(); await at(1, 10, 30); await openDoor('restaurant');
+  ok(/starts at 11:00 AM/.test(await panel()) && !!(await page.$('#panelCard [data-action="wait"]')), 'Tuesday 10:30: too early, can wait');
+  await page.click('[data-action="wait"]'); await sleep(300);
+  ok(await ev(() => __rm.cal.formatTime()) === '11:00 AM', 'waiting skips to 11:00 AM');
   await page.click('[data-action="start"]'); await sleep(300);
-  await page.screenshot({ path: OUT + '/30-restaurant.png' });
-  const t0 = Date.now();
-  while (Date.now() - t0 < 63000 && !(await page.isVisible('#mDone'))) {
-    const order = (await page.textContent('#mini .ticket b').catch(() => '')).split(' + ').map((x) => x.trim()).filter(Boolean);
-    for (const it of order) await page.click(`#mini [data-item="${it}"]`).catch(() => {});
-    await page.click('#mServe').catch(() => {}); await sleep(250);
-  }
-  await page.waitForSelector('#mDone', { timeout: 10000 }); await page.screenshot({ path: OUT + '/31-restaurant-done.png' }); await page.click('#mDone'); await sleep(300);
-  const c1 = await cash(), m1 = await ev(() => __rm.cal.totalMinutes());
-  console.log('RESTAURANT', c1 > c0 ? 'PASS' : 'FAIL', `earned $${(c1 - c0).toFixed(0)}, time +${((m1 - m0) / 60).toFixed(1)}h`, JSON.stringify(await ev(() => __rm.game.state.job)));
-  // same day again must be refused
-  await page.keyboard.press('KeyE'); await sleep(300);
-  console.log('second shift same day blocked:', await page.isDisabled('[data-action="start"]'));
-  // ---- quit, switch to retail next day ----
-  await page.click('[data-action="quit"]'); await sleep(200); await page.click('[data-action="close"]');
-  await ev(() => { __rm.cal.skipTo(9); __rm.game.state.needs.energy = 100; }); // next day, rested (test shortcut)
-  await goDoor('retail'); await sleep(300); await page.keyboard.press('KeyE'); await sleep(300); await page.click('[data-action="apply"]'); await sleep(200);
-  const c2 = await cash(); await page.click('[data-action="start"]'); await sleep(300);
-  const t1 = Date.now(); let shot = false;
-  while (Date.now() - t1 < 63000 && !(await page.isVisible('#mDone'))) {
-    const n = await page.$$eval('#mini [data-i]', (bs) => bs.length).catch(() => 0);
-    for (let i = 0; i < n; i++) await page.click(`#mini [data-i="${i}"]`).catch(() => {});
-    if (!shot) { await page.screenshot({ path: OUT + '/32-retail.png' }); shot = true; }
-    const right = await ev(() => { const t = document.querySelector('#mini .ticket'); if (!t) return -1; const m = t.textContent.match(/Total \$([\d.]+).*pays \$([\d.]+)/); if (!m) return -1; const ch = Math.round((parseFloat(m[2]) - parseFloat(m[1])) * 100) / 100; return [...document.querySelectorAll('#mini [data-o]')].findIndex((b) => b.textContent.includes('$' + ch.toFixed(2))); });
-    if (right >= 0) await page.click(`#mini [data-o="${right}"]`).catch(() => {});
-    await sleep(150);
-  }
-  await page.waitForSelector('#mDone', { timeout: 10000 }); await page.click('#mDone'); await sleep(300);
-  const c3 = await cash();
-  console.log('RETAIL', c3 > c2 ? 'PASS' : 'FAIL', `earned $${(c3 - c2).toFixed(0)}`, JSON.stringify(await ev(() => __rm.game.state.job)));
-  // ---- delivery ----
-  await goDoor('retail'); await sleep(200); await page.keyboard.press('KeyE'); await sleep(200); await page.click('[data-action="quit"]'); await sleep(100); await page.click('[data-action="close"]');
-  await ev(() => { __rm.cal.skipTo(9); __rm.game.state.needs.energy = 100; });
-  await goDoor('delivery'); await sleep(300); await page.keyboard.press('KeyE'); await sleep(300); await page.click('[data-action="apply"]'); await sleep(200);
-  const c4 = await cash(); await page.click('[data-action="start"]'); await sleep(1200);
-  await page.screenshot({ path: OUT + '/33-delivery.png' });
-  for (let k = 0; k < 3; k++) {
-    await ev(() => { const t = __rm.game.state.job.task; __rm.R.player.place(t.x, 0.15, t.z, 0); }); await sleep(300);
-    const p = await page.textContent('#prompt'); await page.keyboard.press('KeyE'); await sleep(300);
-    if (k === 0) console.log('drop prompt:', p);
-  }
-  // save & reload mid-shift: the task must survive
-  const before = await ev(() => { __rm.saveNow('t'); return JSON.stringify(__rm.game.state.job.task); });
-  await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await sleep(400); await page.click('[data-slot="4"][data-do="continue"]'); await sleep(600);
-  const after = await ev(() => JSON.stringify(__rm.game.state.job.task));
-  console.log('DELIVERY RESUME', JSON.parse(before).drops === JSON.parse(after).drops && JSON.parse(before).x === JSON.parse(after).x ? 'PASS' : 'FAIL', 'marker:', await ev(() => !!__rm.R.city.group.children.find((c) => c.isGroup && c.children.length === 2)));
-  await ev(() => { __rm.cal.advance(5 * 60); const t = __rm.game.state.job.task; __rm.R.player.place(t.x, 0.15, t.z, 0); }); await sleep(300); await page.keyboard.press('KeyE'); await sleep(400);
-  const c5 = await cash();
-  console.log('DELIVERY', c5 > c4 && !(await ev(() => __rm.game.state.job.task)) ? 'PASS' : 'FAIL', `earned $${(c5 - c4).toFixed(0)}`, JSON.stringify(await ev(() => __rm.game.state.job)));
-  console.log('errors', errors);
-  await b.close();
+  ok(/SHIFT STARTED/.test(await banner()), 'SHIFT STARTED banner');
+  await page.screenshot({ path: OUT + '/job-banner.png' });
+  const c0 = await cash(); await sleep(1400); await playMini('restaurant');
+  ok(await cash() > c0, `restaurant paid ${(await cash()) - c0}`);
+  console.log('   after restaurant:', await ev(() => __rm.cal.formatDate() + ' ' + __rm.cal.formatTime()));
+  ok(await ev(() => { const m = __rm.cal.totalMinutes(); return m >= 1440 + 16 * 60 && m < 1440 + 16 * 60 + 5; }), 'shift ends at 4:00 PM on the same day ' + await ev(() => __rm.cal.formatTime()));
+  ok(/SHIFT OVER/.test(await banner()), 'SHIFT OVER banner');
+  await openDoor('restaurant'); ok(/already worked today/.test(await panel()), 'second shift the same day blocked'); await close();
+  // missing Wednesday's shift
+  await at(3, 8, 0); await sleep(400);
+  ok(await ev(() => __rm.game.state.job.missStreak) === 1, 'skipping Wednesday counts as a missed shift');
+  // ---- retail: Mon–Fri 9 AM – 3 PM; arrive 20 minutes late on Thursday ----
+  await openDoor('restaurant'); await page.click('[data-action="quit"]'); await sleep(200); await close();
+  await openDoor('retail'); await page.click('[data-action="apply"]'); await sleep(250);
+  ok(/starts at 9:00 AM/.test(await panel()), 'retail at 8 AM: not yet'); await close();
+  await at(3, 9, 20); await openDoor('retail');
+  console.log('   retail panel:', (await panel()).slice(-220));
+  ok(/\d+ minutes late/.test(await panel()), 'late arrival is called out');
+  const c2 = await cash(); await page.click('[data-action="start"]'); await sleep(1500); await playMini('retail');
+  ok(await cash() > c2 && await ev(() => { const m = __rm.cal.totalMinutes(); return m >= 3 * 1440 + 15 * 60 && m < 3 * 1440 + 15 * 60 + 5; }), 'retail paid and ended at 3:00 PM ' + await ev(() => __rm.cal.formatTime()));
+  // ---- delivery: Mon–Fri 10 AM – 2 PM, with the company van ----
+  await openDoor('retail'); await page.click('[data-action="quit"]'); await sleep(200); await close();
+  await at(4, 9, 58); await openDoor('delivery'); await page.click('[data-action="apply"]'); await sleep(200); await close();
+  await at(4, 10, 0); await openDoor('delivery');
+  const c4 = await cash(); await page.click('[data-action="start"]'); await sleep(800);
+  ok(await ev(() => !!__rm.game.state.job.van && !!__rm.drive.vanPos()), 'a company van is waiting out front');
+  await ev(() => { const v = __rm.game.state.job.van; __rm.R.player.place(v.pos.x + 1.2, 0.15, v.pos.z, 0); }); await sleep(300);
+  ok(/work van/.test(await page.textContent('#prompt')), 'prompt: Get in the work van');
+  await page.keyboard.press('KeyE'); await sleep(400);
+  ok(await ev(() => __rm.drive.driving() && __rm.drive.vehicle().car.company), 'driving the van');
+  await page.screenshot({ path: OUT + '/job-van.png' });
+  await page.keyboard.press('KeyE'); await sleep(400);   // get out
+  // the van is parked a few blocks away while you deliver
+  await ev(() => { const v = __rm.game.state.job.van, sp = __rm.drive.curbSpot(v.pos.x + 120, v.pos.z + 60); v.pos = { x: sp.x, z: sp.z, ry: sp.ry }; __rm.drive.refreshVan(); });
+  for (let k = 0; k < 2; k++) { await ev(() => { const t = __rm.game.state.job.task; __rm.R.player.place(t.x, 0.15, t.z, 0); }); await sleep(300); await page.keyboard.press('KeyE'); await sleep(300); }
+  ok(await ev(() => __rm.game.state.job.task.drops) === 2, 'two drops delivered');
+  // save + reload mid-shift: task and van survive
+  await ev(() => __rm.saveNow('t')); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await sleep(400); await page.click('[data-slot="4"][data-do="continue"]'); await sleep(900);
+  ok(await ev(() => !!__rm.game.state.job.task && !!__rm.drive.vanPos()), 'shift and van survive a reload');
+  // shift time runs out → bring the van back
+  console.log('   before 2PM:', await ev(() => JSON.stringify({ t: __rm.game.state.job.task, v: __rm.drive.vanPos(), time: __rm.cal.formatTime() })));
+  await at(4, 14, 1); await sleep(600);
+  console.log('   at 2PM:', await ev(() => JSON.stringify({ t: __rm.game.state.job && __rm.game.state.job.task, v: __rm.drive.vanPos(), job: !!__rm.game.state.job })));
+  ok(await ev(() => __rm.game.state.job.task.phase) === 'return' && /SHIFT OVER/.test(await banner()), 'at 2 PM: SHIFT OVER, return the van');
+  ok(/Bring the van back/.test(await page.textContent('#task')), 'top bar says to bring the van back');
+  await page.screenshot({ path: OUT + '/job-return.png' });
+  await ev(() => { window.__toasts = []; __rm.game.state.__x = 1; });
+  for (const mm of [10, 20, 31, 40]) { await at(4, 14, mm); await sleep(300); console.log('   14:' + mm, await ev(() => JSON.stringify({ task: !!__rm.game.state.job.task, toasts: [...document.querySelectorAll('#toasts > *')].map((e) => e.textContent).slice(-3), cash: __rm.game.state.finances.cash }))); }
+  ok(await ev(() => !!__rm.game.state.job.task.called) && /MANAGER/.test(await banner()), '30+ minutes late: the manager calls');
+  await page.screenshot({ path: OUT + '/job-call.png' });
+  await ev(() => { const v = __rm.game.state.job.van, d = __rm.R.city.interactables.find((i) => i.target === 'work' && i.job === 'delivery'); const sp = __rm.drive.curbSpot(d.x, d.z); v.pos = { x: sp.x, z: sp.z, ry: sp.ry }; __rm.drive.refreshVan(); }); await sleep(800);
+  ok(await ev(() => !__rm.game.state.job.task && !__rm.game.state.job.van) && await cash() > c4, 'returning the van clocks you out and pays');
+  ok(/CLOCKED OUT/.test(await banner()), 'CLOCKED OUT banner');
+  // ---- next workday: keep the van → police after 24 hours, 2 days in prison ----
+  await at(7, 10, 0); await openDoor('delivery'); await page.click('[data-action="start"]'); await sleep(600);
+  await ev(() => { const v = __rm.game.state.job.van, sp = __rm.drive.curbSpot(v.pos.x - 150, v.pos.z + 90); v.pos = { x: sp.x, z: sp.z, ry: sp.ry }; __rm.drive.refreshVan(); });
+  await at(7, 14, 31); await sleep(500); await at(7, 14, 40); await sleep(500);
+  ok(await ev(() => !!__rm.game.state.job.task.called), 'kept the van: manager called');
+  await at(8, 14, 45); await sleep(800);
+  const pr = await ev(() => ({ job: __rm.game.state.job, prison: __rm.game.state.crime && __rm.game.state.crime.prison, inside: __rm.R.interiorKind }));
+  ok(!pr.job && pr.prison && pr.prison.days === 2 && pr.inside === 'prison', `24 hours later: arrested, fired, 2 days in prison ${JSON.stringify({ days: pr.prison && pr.prison.days, inside: pr.inside })}`);
+  ok(!(await ev(() => __rm.drive.vanPos())), 'the van is gone');
+  ok(!errors.length, 'no errors ' + errors.join(' | '));
+  await b.close(); console.log(fails ? `JOBS FAIL (${fails})` : 'JOBS DONE');
 })();

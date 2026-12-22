@@ -100,6 +100,15 @@ body.onstage #introCard,body.onstage #introPtr{display:none}
 #introPtr span{display:block;color:var(--gold);font-size:34px;line-height:1;animation:iPtr 1s ease-in-out infinite}
 #introPtr b{background:rgba(26,10,14,.9);color:var(--gold);border:1px solid var(--gold);border-radius:8px;padding:0 6px;font-size:12px}
 @keyframes iPtr{50%{opacity:.55}}
+#shiftBanner{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:6px;padding:14px 26px;border-radius:16px;background:rgba(26,10,14,.92);border:3px solid var(--gold);text-align:center;pointer-events:none;z-index:7;animation:sbIn .35s ease-out;max-width:calc(100% - 24px)}
+#shiftBanner.hidden{display:none}
+#shiftBanner b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:38px;letter-spacing:1px;color:var(--gold);line-height:1}
+#shiftBanner span{font-size:15px;font-weight:700}
+#shiftBanner.sb-green{border-color:#2ad17a}#shiftBanner.sb-green b{color:#2ad17a}
+#shiftBanner.sb-blue{border-color:#5aa0ff}#shiftBanner.sb-blue b{color:#5aa0ff}
+#shiftBanner.sb-red{border-color:#e8322b}#shiftBanner.sb-red b{color:#ff5a4f}
+@keyframes sbIn{from{opacity:0;transform:translate(-50%,-50%) scale(.85)}}
+@media (max-width:760px){#shiftBanner b{font-size:26px}#shiftBanner span{font-size:13px}#shiftBanner{top:42%}}
 #toasts{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
 .toast{background:rgba(26,10,14,.9);border-left:4px solid var(--gold);padding:8px 14px;border-radius:8px;font-weight:600;animation:tin .25s ease}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}}
@@ -341,6 +350,7 @@ body.touch #drivehud{top:auto;bottom:auto;top:104px;left:auto;right:10px;transfo
   <div id="crosshair"></div><div id="hurt"></div><div id="highfx"></div><div id="combathud" class="hidden"><div class="hp"><i id="chHp"></i></div><div class="hp arm" id="chArmWrap"><i id="chArm"></i></div><div class="wep" id="chWep"></div></div><div id="wanted" class="hidden"></div>
   <div id="drivehud" class="hidden"><div class="dhs"><b id="dhSpeed">0</b><small>MPH</small></div><div class="dhi"><div id="dhName">Car</div><div class="dhb">Fuel <span class="bar"><i id="dhFuel"></i></span></div><div class="dhb">Body <span class="bar"><i id="dhCond"></i></span></div><small class="k">W/S gas · brake/reverse · A/D steer · Space handbrake · E get out</small></div></div>
   <div id="prompt" class="hidden"></div>
+  <div id="shiftBanner" class="hidden"></div>
   <div id="introPtr" class="hidden"><span>➤</span><b></b></div>
   <div id="toasts"></div>
   <div id="savestat"></div>

@@ -2,6 +2,7 @@
 import { game } from '../core/state.js';
 import { dayIndex, dateOf } from './calendar.js';
 import * as shows from './shows.js';
+import * as jobs from './jobs.js';
 import * as night from './nightlife.js';
 import { ensureAwards } from './awards.js';
 import { CITIES } from '../data/cities.js';
@@ -18,6 +19,7 @@ export function items() {
   for (const i of night.ensureNight(s).invites) if (!i.used && i.day >= d) out.push({ day: i.day, kind: 'party', text: `Celebrity party hosted by ${i.host || 'someone big'} (luxury district)` });
   if (s.family?.pregnancy) out.push({ day: s.family.pregnancy.dueDay, kind: 'baby', text: 'Baby due' });
   if (s.family?.plannedWedding) out.push({ day: s.family.plannedWedding.day, kind: 'wedding', text: 'Your wedding' });
+  if (s.job) { const J = jobs.JOBS[s.job.id]; for (let k = d; k < d + 7; k++) { const sh = jobs.shiftOn(s.job.id, k); if (sh && !(k === d && s.job.lastShiftDay === d)) out.push({ day: k, kind: 'job', text: `${J.title} shift, ${jobs.shiftLabel(sh).replace(/^\S+ /, '')}` }); } }
   const c = ceremonyDay(); if (c != null) out.push({ day: c, kind: 'awards', text: 'Awards ceremony (results)' });
   return out.sort((a, b) => a.day - b.day);
 }
