@@ -21,6 +21,7 @@ import { openArtist } from './industryui.js';
 import * as stage from './stageui.js';
 import * as shows from '../systems/shows.js';
 import * as agenda from '../systems/agenda.js';
+import * as jobs from '../systems/jobs.js';
 
 let ctx = {};
 export function initLife(c) { ctx = c; }
@@ -37,7 +38,7 @@ export function netWorth() {
 
 // ---------------- the phone ----------------
 const APPS = [
-  ['contacts', 'Contacts', '👥'], ['clout', 'Clout', '📣'], ['calendar', 'Calendar', '📅'], ['bank', 'Bank', '💵'],
+  ['contacts', 'Contacts', '👥'], ['clout', 'Clout', '📣'], ['calendar', 'Calendar', '📅'], ['work', 'Work', '💼'], ['bank', 'Bank', '💵'],
   ['homes', 'Homes', '🏠'], ['biz', 'Business', '🏪'], ['travel', 'Travel', '✈️'], ['family', 'Family', '👶'],
   ['garage', 'Garage', '🚗'], ['shows', 'Shows', '🎤'], ['videos', 'Videos', '🎬'], ['awards', 'Awards', '🏆'],
 ];
@@ -47,7 +48,7 @@ export function openPhone(app = 'home', arg) {
   if (app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
   if (app === 'videos') return stage.openVideos();
   if (app === 'awards') return stage.openAwards();
-  const views = { home: phoneHome, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family, wedplan, wedding, garage: () => cars.garageView() };
+  const views = { home: phoneHome, work: workApp, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family, wedplan, wedding, garage: () => cars.garageView() };
   const v = (views[app] || phoneHome)(arg);
   openPanel(`<div class="phone">${v.html}</div>`, (act, ds, el) => {
     if (act === 'app' && ds.app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
@@ -206,6 +207,30 @@ document.addEventListener('change', (e) => {
   img.onload = () => { const sc = Math.min(1, 320 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = img.width * sc; c.height = img.height * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photoData = c.toDataURL('image/jpeg', 0.7); URL.revokeObjectURL(url); const n = document.getElementById('cPhotoName'); if (n) n.textContent = 'picture attached'; };
   img.src = url;
 });
+
+// ---------------- work schedule ----------------
+function workApp() {
+  const s = game.state, j = s.job, d = cal.dayIndex(), mon = d - (((d % 7) + 7) % 7);
+  if (!j) return { html: `<h2>💼 Work</h2><p>You don't have a day job. Every job works Monday to Friday with weekends off. Apply at a blue <b>J</b> on the map.</p>
+    <div class="list">${Object.entries(jobs.JOBS).map(([id, J]) => `<div class="item"><div><b>${esc(J.title)}</b> · ${esc(R_THEME().work[id])}<small>${esc(jobs.scheduleText(id))} · ${id === 'delivery' ? `${money(J.perDrop)} per drop + tips` : `${money(J.wage)}/hour`}</small></div></div>`).join('')}</div>` };
+  const J = jobs.JOBS[j.id], nx = jobs.nextShift();
+  const label = { good: '✅ Worked', worked: '✔ Worked', missed: '❌ Missed' };
+  const cells = [];
+  for (let k = 0; k < 7; k++) {
+    const day = mon + k, sh = jobs.shiftOn(j.id, day), st = jobs.dayStatus(j, day);
+    const when = cal.formatDate(day * 1440).replace(/, \d{4}$/, '');
+    const what = !sh ? '<span class="off">Off</span>' : `${cal.formatTime(sh.start)} – ${cal.formatTime(sh.end)}`;
+    const tag = st ? label[st] : day === d && j.task ? '🟢 Working now' : day === d && sh && cal.totalMinutes() < sh.start + jobs.START_WINDOW ? '⏰ Today' : day < d && sh && day >= j.hiredDay ? '—' : '';
+    cells.push(`<div class="item wday${day === d ? ' today' : ''}${!sh ? ' dayoff' : ''}"><div><b>${when}</b><small>${what}</small></div><span>${tag}</span></div>`);
+  }
+  return { html: `<h2>💼 Work</h2><p><b>${esc(J.title)}</b> at ${esc(R_THEME().work[j.id])}<br><small>${esc(jobs.scheduleText(j.id))} · weekends off</small></p>
+    <div class="nextshift">Next shift: <b>${esc(nx ? jobs.shiftLabel(nx) : 'none')}</b></div>
+    <h3>This week</h3><div class="list">${cells.join('')}</div>
+    <p class="hint">Clock in at ${esc(R_THEME().work[j.id])} when your shift starts (up to an hour late is allowed). Miss ${jobs.MISSES_TO_FIRE} shifts in a row and you're fired.${j.missStreak ? ` You've missed ${j.missStreak} in a row.` : ''}</p>
+    <p><small>${j.shifts} shifts · ${money(j.earned)} earned · rating ${j.rating}/100</small></p>
+    <div class="row"><button data-action="howto">How this job works</button></div>`,
+    on: (act) => { if (act === 'howto') { closePanel(); ctx.jobHowTo && ctx.jobHowTo(j.id); } } };
+}
 
 // ---------------- calendar ----------------
 function calendar() {

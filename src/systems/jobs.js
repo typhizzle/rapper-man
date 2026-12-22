@@ -7,7 +7,7 @@ import { transact, money } from './economy.js';
 import { restore } from './needs.js';
 
 export const JOBS = {
-  restaurant: { title: 'Restaurant worker', wage: 13, hours: 5, start: 11, days: [1, 2, 3, 4, 5], blurb: 'Take orders and build them right. Pay is hourly plus tips for good, fast service.' },
+  restaurant: { title: 'Restaurant worker', wage: 13, hours: 5, start: 11, days: [0, 1, 2, 3, 4], blurb: 'Take orders and build them right. Pay is hourly plus tips for good, fast service.' },
   retail:     { title: 'Retail worker',     wage: 14, hours: 6, start: 9, days: [0, 1, 2, 3, 4], blurb: 'Ring up customers and give the right change. Hourly pay, accuracy matters.' },
   delivery:   { title: 'Delivery driver',   wage: 0,  hours: 4, start: 10, days: [0, 1, 2, 3, 4], perDrop: 9, blurb: 'Drive the company van to addresses around the city and drop packages before the timer runs out. Paid per drop plus tips. Bring the van back to the depot when the shift ends.' },
 };
@@ -27,6 +27,7 @@ export function nextShift(j = job()) {
   for (let d = d0; d < d0 + 8; d++) { const sh = shiftOn(j.id, d); if (!sh) continue; if (d === d0 && (j.lastShiftDay === d0 || j.shiftDay === d0 || now > sh.start + START_WINDOW)) continue; return sh; }
   return null;
 }
+export const WEEKDAYS = WDN;
 export const scheduleText = (id) => { const J = JOBS[id], days = J.days.length === 5 && J.days[0] === 0 ? 'Mon–Fri' : `${WDN[J.days[0]]}–${WDN[J.days[J.days.length - 1]]}`; const st = J.start * 60, en = st + J.hours * 60; return `${days}, ${formatTime(st)} – ${formatTime(en)}`; };
 export function shiftLabel(sh) { if (!sh) return ''; const d = sh.day - dayIndex(); const when = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : WDN[dow(sh.day)]; return `${when} ${formatTime(sh.start)} – ${formatTime(sh.end)}`; }
 
@@ -38,7 +39,7 @@ export function apply(id) {
   if (s.job) return { ok: false, msg: `You already work as a ${JOBS[s.job.id].title.toLowerCase()}. Quit that job first.` };
   s.job = { id, hiredDay: dayIndex(), shifts: 0, goodShifts: 0, rating: 60, level: 0, lastShiftDay: -1, earned: 0, missed: 0, missStreak: 0, checkedDay: dayIndex() };
   const nx = nextShift();
-  return { ok: true, msg: `You're hired as a ${JOBS[id].title.toLowerCase()} at ${money(wageOf())}${id === 'delivery' ? ' per drop' : '/hour'}. Your schedule: ${scheduleText(id)}. First shift: ${shiftLabel(nx)}.` };
+  return { ok: true, msg: `You're hired as a ${JOBS[id].title.toLowerCase()} at ${money(wageOf())}${id === 'delivery' ? ' per drop' : '/hour'}. Your schedule: ${scheduleText(id)}, weekends off. First shift: ${shiftLabel(nx)}. Your schedule is in the Work app on your phone.` };
 }
 export function quit() { const s = game.state; const j = s.job; if (!j) return ''; s.job = null; return `You quit after ${j.shifts} shifts.`; }
 
@@ -54,15 +55,23 @@ export function shiftStatus() {
   if (now < today.start) { const wait = Math.ceil(today.start - now); return { ok: false, early: true, wait, why: `Your shift starts at ${formatTime(today.start)} (in ${wait >= 60 ? `${Math.floor(wait / 60)}h ${wait % 60}m` : `${wait} min`}).`, shift: today }; }
   return { ok: true, late: now - today.start > LATE_GRACE ? Math.round(now - today.start) : 0, shift: today };
 }
+function logDay(j, day, status) { j.log ||= []; j.log = j.log.filter((e) => e.day !== day); j.log.push({ day, status }); if (j.log.length > 21) j.log.shift(); }
+export const dayStatus = (j, day) => ((j && j.log) || []).find((e) => e.day === day)?.status || '';
+// How each job is played, shown before your first shift there.
+export const HOWTO = {
+  restaurant: ['Orders come in on tickets, like "Burger + Fries + Soda".', 'Tap each item on the ticket (or press its number key), then hit Serve (Enter).', 'Exact orders earn pay and tips; wrong ones are mistakes. Fast service tips best.', 'The shift is a 60-second rush that stands in for the whole 5 hours.'],
+  retail: ['Ring up the customer\'s items, then pick the right change from the choices.', 'Tap each item (or press its number key) to scan it, then choose the change they\'re owed.', 'Accuracy matters more than speed: wrong change counts against you.', 'The shift is a 60-second rush that stands in for the whole 6 hours.'],
+  delivery: ['A white company van is parked out front. Walk up and press Use to get in.', 'Drive to the orange beam, get out, and press Use at the door to drop the package before the timer runs out. Drops on time earn tips.', 'Keep going until the shift ends at 2 PM, then follow the blue beam back to the depot and park the van there to clock out.', 'Keep the van and your manager calls after 30 minutes. 24 hours later they call the police.'],
+};
 export function canStart() { const st = shiftStatus(); return st.ok ? '' : st.why; }
 // Missed shifts: checked once per new day for the days since the last check. Simmed days off don't count.
 export function checkMissed(excused = false) {
   const s = game.state, j = s.job; if (!j) return []; const out = []; const d = dayIndex();
   j.checkedDay ??= d - 1; j.missed ??= 0; j.missStreak ??= 0;
   for (let k = j.checkedDay; k < d; k++) {
-    if (k < j.hiredDay || !isWorkDay(j.id, k) || j.lastShiftDay === k || (j.workedDays || []).includes(k)) continue;
+    if (k <= j.hiredDay || !isWorkDay(j.id, k) || j.lastShiftDay === k || ['good', 'worked'].includes(dayStatus(j, k))) continue;
     if (excused) continue;
-    j.missed++; j.missStreak++; j.rating = Math.max(0, j.rating - 12);
+    j.missed++; j.missStreak++; j.rating = Math.max(0, j.rating - 12); logDay(j, k, 'missed');
     out.push(`You missed your ${WDN[dow(k)]} shift at ${formatTime(JOBS[j.id].start * 60)}. Your manager wrote you up (${j.missStreak}/${MISSES_TO_FIRE}).`);
     if (j.missStreak >= MISSES_TO_FIRE) { s.job = null; out.push(`You missed ${MISSES_TO_FIRE} shifts in a row and got fired.`); return out; }
   }
@@ -82,6 +91,7 @@ export function finishShift({ performance, tips = 0, drops = 0, hoursPassed }) {
   pay = Math.round(pay);
   if (pay > 0) transact(pay, `${J.title} shift`);
   restore('energy', -22);
+  logDay(j, j.shiftDay ?? dayIndex(), performance >= 0.6 ? 'good' : 'worked');
   j.shifts++; j.lastShiftDay = j.shiftDay ?? dayIndex(); j.shiftDay = null; j.missStreak = 0; j.earned += pay;
   j.rating = Math.max(0, Math.min(100, Math.round(j.rating * 0.7 + performance * 100 * 0.3)));
   const lines = [`Shift done: earned ${money(pay)}${tips ? ` (incl. ${money(tips)} tips)` : ''}.`];

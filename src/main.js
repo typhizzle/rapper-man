@@ -544,7 +544,7 @@ intro.initIntro({
     return best ? { x: best.x, z: best.z } : null; },
   openHelp: () => openMenu('guide'),
 });
-life.initLife({ travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry() });
+life.initLife({ jobHowTo: (id) => jobHowTo(id), travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry() });
 
 // Music screens. Buying home gear rebuilds the room so the gear appears.
 // Pressing N opens the music screens for wherever you are (home setup if you're home with gear, else phone).
@@ -568,6 +568,17 @@ function shiftBanner(title, sub, tone = 'gold', ms = 3800) {
   const el = $('shiftBanner'); el.className = `sb-${tone}`; el.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
   clearTimeout(shiftBanner.t); shiftBanner.t = setTimeout(() => el.classList.add('hidden'), ms);
 }
+// A quick how-to before your first shift at each job (and any time from the Work app).
+function jobHowTo(id, then) {
+  const J = jobs.JOBS[id], s = game.state;
+  openPanel(`<div class="howto"><h2>How to work: ${esc(J.title)}</h2><p><b>${esc(R.theme.work[id])}</b> · ${esc(jobs.scheduleText(id))}, weekends off</p>
+    <ol>${jobs.HOWTO[id].map((l) => `<li>${esc(l)}</li>`).join('')}</ol>
+    <p class="hint">Your shift times are in the <b>Work</b> app on your phone. You'll get a reminder an hour before each shift.</p>
+    <div class="row"><button class="gold" data-action="go">${then ? 'Got it — start the shift' : 'Got it'}</button></div></div>`, (act) => {
+    if (act !== 'go') return;
+    (s.jobTips ||= {})[id] = true; closePanel(); if (then) then();
+  });
+}
 function openJob(id) {
   const s = game.state, J = jobs.JOBS[id], place = R.theme.work[id], j = s.job;
   const mine = j && j.id === id;
@@ -579,7 +590,7 @@ function openJob(id) {
     ? `<p class="hint">${vanHere ? 'The van is back. Clock out to get paid.' : 'Bring the van back and park it out front to clock out.'}</p><div class="row">${vanHere ? '<button class="gold" data-action="clockout">Clock out</button>' : ''}<button class="ghost" data-action="close">Leave</button></div>`
     : `<p>You're on a delivery shift until ${cal.formatTime(t.endMinute)}.</p><div class="row"><button class="ghost" data-action="endEarly">End the shift early</button><button class="ghost" data-action="close">Leave</button></div>`;
   else if (mine) action = `${st.ok ? `<p class="hint">${st.late ? `You're ${st.late} minutes late. Clock in now.` : 'Your shift is starting. Clock in.'}</p>` : `<p class="hint">${esc(st.why)}</p>`}
-    <div class="row">${st.ok ? '<button class="gold" data-action="start">Clock in</button>' : st.early && st.wait <= 120 ? `<button class="gold" data-action="wait">Wait for your shift (${st.wait} min)</button>` : ''}<button class="ghost" data-action="quit">Quit job</button><button class="ghost" data-action="close">Leave</button></div>`;
+    <div class="row">${st.ok ? `<button class="gold" data-action="start">${s.jobTips && s.jobTips[id] ? 'Clock in' : 'Clock in (quick how-to first)'}</button>` : st.early && st.wait <= 120 ? `<button class="gold" data-action="wait">Wait for your shift (${st.wait} min)</button>` : ''}<button class="ghost" data-action="howto">How this job works</button><button class="ghost" data-action="quit">Quit job</button><button class="ghost" data-action="close">Leave</button></div>`;
   const body = mine
     ? `<div class="list"><div class="item"><div><b>Your schedule</b><small>${esc(jobs.scheduleText(id))} · next: ${esc(jobs.shiftLabel(jobs.nextShift()) || 'none')}</small></div></div>
        <div class="item"><div><b>You work here</b><small>${j.shifts} shifts · ${money(j.earned)} earned · rating ${j.rating}/100${j.missStreak ? ` · ${j.missStreak} missed in a row (${jobs.MISSES_TO_FIRE} and you're fired)` : ''} · next raise after ${jobs.RAISE_EVERY - (j.goodShifts % jobs.RAISE_EVERY)} more good shifts</small></div></div></div>${action}`
@@ -588,11 +599,13 @@ function openJob(id) {
   openPanel(`<h2>${esc(place)}</h2><p><b>${esc(J.title)}</b> · ${esc(pay)}</p><p>${esc(J.blurb)}</p>${body}`, (act) => {
     if (act === 'apply') { const r = jobs.apply(id); toast(r.msg, 7000); saveNow('job'); return openJob(id); }
     if (act === 'quit') { if (s.job && s.job.task) { if (s.job.van) return toast('Bring the van back before you quit.'); endDelivery(); } toast(jobs.quit()); saveNow('job'); return openJob(id); }
+    if (act === 'howto') { closePanel(); return jobHowTo(id, () => openJob(id)); }
     if (act === 'endEarly') { closePanel(); return toReturnPhase(true); }
     if (act === 'clockout') { closePanel(); return endDelivery(); }
     if (act === 'wait') { const w = jobs.shiftStatus(); if (!w.early) return openJob(id); cal.advance(w.wait); toast(`You waited ${w.wait} minutes. It's ${cal.formatTime()}.`); return openJob(id); }
     if (act === 'start') {
       const w = jobs.shiftStatus(); if (!w.ok) return openJob(id);
+      if (!(s.jobTips && s.jobTips[id])) { closePanel(); return jobHowTo(id, () => openJob(id)); }
       closePanel(); s.job.shiftDay = w.shift.day;
       if (w.late) { s.job.rating = Math.max(0, s.job.rating - 4); }
       shiftBanner('SHIFT STARTED', `${J.title} · ${place} · ${cal.formatTime(w.shift.start)} – ${cal.formatTime(w.shift.end)}${w.late ? ` · ${w.late} min late` : ''}`);
@@ -1006,7 +1019,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, intro, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
+  window.__rm = { R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
   concert: concertInfo, open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;

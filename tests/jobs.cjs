@@ -33,13 +33,22 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 
   // ---- restaurant: Tue–Sat 11 AM – 4 PM. Day 0 is a Monday. ----
   await openDoor('restaurant'); await page.click('[data-action="apply"]'); await sleep(250);
-  ok(/Tue–Sat, 11:00 AM – 4:00 PM/.test(await panel()), 'restaurant shows its schedule');
-  ok(/off today/.test(await panel()) && !(await page.$('#panelCard [data-action="start"]')), 'Monday: off, no clock-in button');
-  await close(); await at(1, 10, 30); await openDoor('restaurant');
+  ok(/Mon–Fri, 11:00 AM – 4:00 PM/.test(await panel()), 'restaurant shows its schedule');
+  await close();
+  // Work app: this week's schedule, weekends off
+  await ev(() => __rm.life.openPhone('work')); await sleep(300);
+  const wk = await ev(() => [...document.querySelectorAll('#panelCard .wday')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+  ok(wk.length === 7 && /Off/.test(wk[5]) && /Off/.test(wk[6]) && wk.slice(0, 5).every((x) => /11:00 AM/.test(x)), 'Work app: Mon–Fri shifts, Sat/Sun off ' + JSON.stringify(wk));
+  await page.screenshot({ path: OUT + '/job-workapp.png' });
+  await ev(() => __rm.closePanel()); await sleep(150);
+  await at(1, 10, 30); await openDoor('restaurant');
   ok(/starts at 11:00 AM/.test(await panel()) && !!(await page.$('#panelCard [data-action="wait"]')), 'Tuesday 10:30: too early, can wait');
   await page.click('[data-action="wait"]'); await sleep(300);
   ok(await ev(() => __rm.cal.formatTime()) === '11:00 AM', 'waiting skips to 11:00 AM');
   await page.click('[data-action="start"]'); await sleep(300);
+  ok(/How to work: Restaurant worker/.test(await panel()), 'first shift: quick how-to');
+  await page.screenshot({ path: OUT + '/job-howto.png' });
+  await page.click('[data-action="go"]'); await sleep(300); await page.click('[data-action="start"]'); await sleep(300);
   ok(/SHIFT STARTED/.test(await banner()), 'SHIFT STARTED banner');
   await page.screenshot({ path: OUT + '/job-banner.png' });
   const c0 = await cash(); await sleep(1400); await playMini('restaurant');
@@ -58,13 +67,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await at(3, 9, 20); await openDoor('retail');
   console.log('   retail panel:', (await panel()).slice(-220));
   ok(/\d+ minutes late/.test(await panel()), 'late arrival is called out');
-  const c2 = await cash(); await page.click('[data-action="start"]'); await sleep(1500); await playMini('retail');
+  const c2 = await cash(); await page.click('[data-action="start"]'); await sleep(300); await page.click('[data-action="go"]'); await sleep(300); await page.click('[data-action="start"]'); await sleep(1500); await playMini('retail');
   ok(await cash() > c2 && await ev(() => { const m = __rm.cal.totalMinutes(); return m >= 3 * 1440 + 15 * 60 && m < 3 * 1440 + 15 * 60 + 5; }), 'retail paid and ended at 3:00 PM ' + await ev(() => __rm.cal.formatTime()));
   // ---- delivery: Mon–Fri 10 AM – 2 PM, with the company van ----
   await openDoor('retail'); await page.click('[data-action="quit"]'); await sleep(200); await close();
   await at(4, 9, 58); await openDoor('delivery'); await page.click('[data-action="apply"]'); await sleep(200); await close();
   await at(4, 10, 0); await openDoor('delivery');
-  const c4 = await cash(); await page.click('[data-action="start"]'); await sleep(800);
+  const c4 = await cash(); await page.click('[data-action="start"]'); await sleep(300); await page.click('[data-action="go"]'); await sleep(300); await page.click('[data-action="start"]'); await sleep(800);
   ok(await ev(() => !!__rm.game.state.job.van && !!__rm.drive.vanPos()), 'a company van is waiting out front');
   await ev(() => { const v = __rm.game.state.job.van; __rm.R.player.place(v.pos.x + 1.2, 0.15, v.pos.z, 0); }); await sleep(300);
   ok(/work van/.test(await page.textContent('#prompt')), 'prompt: Get in the work van');
@@ -94,6 +103,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(await ev(() => !__rm.game.state.job.task && !__rm.game.state.job.van) && await cash() > c4, 'returning the van clocks you out and pays');
   ok(/CLOCKED OUT/.test(await banner()), 'CLOCKED OUT banner');
   // ---- next workday: keep the van → police after 24 hours, 2 days in prison ----
+  await at(5, 10, 0); await openDoor('delivery'); ok(/off today/.test(await panel()), 'Saturday: off'); await close();
   await at(7, 10, 0); await openDoor('delivery'); await page.click('[data-action="start"]'); await sleep(600);
   await ev(() => { const v = __rm.game.state.job.van, sp = __rm.drive.curbSpot(v.pos.x - 150, v.pos.z + 90); v.pos = { x: sp.x, z: sp.z, ry: sp.ry }; __rm.drive.refreshVan(); });
   await at(7, 14, 31); await sleep(500); await at(7, 14, 40); await sleep(500);
