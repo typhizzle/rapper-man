@@ -20,7 +20,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
   const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
   const focus = () => ev(() => { const f = document.querySelector('.padfocus'); return f ? (f.textContent || f.value || f.tagName).trim().slice(0, 40) : null; });
   const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
-  await page.goto('http://localhost:8765/index.html'); await page.waitForSelector('#title:not(.hidden)'); await sleep(1200);
+  await page.goto('http://localhost:8765/index.html?nointro'); await page.waitForSelector('#title:not(.hidden)'); await sleep(1200);
 
   // Title: D-pad highlights a button, A presses it
   await tap(DOWN); ok(!!(await focus()), 'title: D-pad highlights ' + (await focus()));

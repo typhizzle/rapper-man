@@ -6,7 +6,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' || /worker/i.test(m.text())) errors.push(m.text()); });
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Industry Tester');
   await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)');

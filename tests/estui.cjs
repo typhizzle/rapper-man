@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
   const ev = (f, a) => page.evaluate(f, a);
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.waitForSelector('[data-slot="1"][data-do="new"]');
   // Locked: New career goes straight to the creator.
   await page.click('[data-slot="1"][data-do="new"]'); await sleep(400);

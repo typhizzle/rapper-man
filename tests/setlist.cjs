@@ -7,7 +7,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await b.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   const ok = (c, l, x = '') => { console.log(c ? 'ok  ' : 'FAIL', l, x); if (!c) process.exitCode = 1; };
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.waitForSelector('#title:not(.hidden)'); await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Set Lister'); await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)');
   await page.waitForFunction(() => window.__rm && window.__rm.ind.scanResult(), null, { timeout: 120000 });
   const ids = await page.evaluate(async () => {

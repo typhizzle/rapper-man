@@ -11,7 +11,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
     speechSynthesis.getVoices = () => V; window.__said = []; window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
     speechSynthesis.speak = (u) => { window.__said.push({ voice: u.voice && u.voice.name, pitch: Math.round(u.pitch * 100) / 100 }); setTimeout(() => { u.onstart && u.onstart(); u.onend && u.onend(); }, 30); };
   });
-  await page.goto('http://localhost:8765/index.html'); await page.waitForSelector('#title:not(.hidden)'); await sleep(800);
+  await page.goto('http://localhost:8765/index.html?nointro'); await page.waitForSelector('#title:not(.hidden)'); await sleep(800);
   await page.evaluate(() => [...document.querySelectorAll('#title button')].find((x) => /New career/.test(x.textContent)).click()); await sleep(1500);
   const FEM = ['Samantha', 'Karen', 'Moira', 'Tessa'];
   const play = async () => { const out = []; for (const v of ['buttery', 'airy', 'glassy', 'rounded']) { await page.click(`#cfields button[data-k="voice"][data-v="${v}"]`); await page.evaluate(() => { window.__said = []; }); await page.click('#cfields button[data-preview]'); await sleep(250); out.push(await page.evaluate(() => window.__said[0])); } return out; };

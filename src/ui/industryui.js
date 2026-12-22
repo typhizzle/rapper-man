@@ -1,6 +1,7 @@
 // The Industry screen: your world rank and Rapper Level, worldwide rankings (top 300,000 + your
 // exact place among all 12.56M), charts, news, artist profiles, search, inbox (label offers,
 // negotiation, feature requests), agents, your contract and your own label.
+import { bus } from '../core/events.js';
 import { game } from '../core/state.js';
 import { openPanel, esc } from './panels.js';
 import { money } from '../systems/economy.js';
@@ -33,6 +34,7 @@ let ui = { view: 'me', board: 'world', page: 0, chart: 'global', artist: null, b
 let onClose = null;
 
 export function openIndustry(ctx = {}) {
+  bus.emit('uiOpened', 'industry');
   onClose = ctx.onClose || null;
   ind.ensureIndustry(); deals.ensureDeals(); lvl.ensureLevel();
   if (!ind.scanResult() && !ind.scanBusy()) ind.requestScan();

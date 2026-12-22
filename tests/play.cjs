@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   const ev = (f, a) => page.evaluate(f, a);
-  await page.goto('http://localhost:8765/index.html');
+  await page.goto('http://localhost:8765/index.html?nointro');
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Lil Testy');
   await page.click('[data-tab="start"]'); await page.click('[data-home="hoodhouse"]');

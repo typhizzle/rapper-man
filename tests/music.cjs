@@ -14,7 +14,7 @@ function wav(path) { const sr = 8000, n = sr * 2, b = Buffer.alloc(44 + n * 2); 
     const tts = { speak: async (lines) => { window.__spoken = lines; }, stop() {}, onLine() { return () => {}; } };
     window.claude = { use: async (n) => (n === 'sample' ? sample : n === 'tts' ? tts : null) };
   });
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Studio Tester');
   await page.click('[data-tab="start"]'); await page.click('[data-home="studioapt"]');

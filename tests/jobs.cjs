@@ -7,7 +7,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await (await b.newContext({ viewport: { width: 1280, height: 760 } })).newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const ev = (f, a) => page.evaluate(f, a);
-  await page.goto('http://localhost:8765/index.html'); await page.waitForSelector('#title:not(.hidden)'); await sleep(400);
+  await page.goto('http://localhost:8765/index.html?nointro'); await page.waitForSelector('#title:not(.hidden)'); await sleep(400);
   await page.click('[data-slot="4"][data-do="new"]'); await page.fill('#f_artistName', 'Worker Bee'); await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(500);
   await ev(() => { const e = __rm.R.interior.points.find((p) => p.kind === 'exit'); __rm.R.player.place(e.x, 0, e.z, Math.PI); }); await sleep(100); await page.keyboard.press('KeyE'); await sleep(400);
   const goDoor = (job) => ev((job) => { const d = __rm.R.city.interactables.find((i) => i.target === 'work' && i.job === job); __rm.R.player.place(d.x, 0.15, d.z, d.ry + Math.PI); }, job);

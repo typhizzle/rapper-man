@@ -29,6 +29,7 @@ import * as ind from './industry/industry.js';
 import { ensureDeals } from './systems/deals.js';
 import { ensureLevel } from './systems/level.js';
 import * as night from './systems/nightlife.js';
+import * as intro from './systems/intro.js';
 import * as prop from './systems/property.js';
 import { ensureBiz } from './systems/business.js';
 import { ensureSocialMedia } from './systems/socialmedia.js';
@@ -205,9 +206,10 @@ function startCreator(editMode = false) {
         toast(`Welcome back to ${CITIES[s.cityId].name}, ${s.player.artistName}. ${L.years} years in, ${L.name}.`, 5000);
         toast('Your catalogue, deal, home and cars are set. Open Music (N) or Phone (P) to see where your career stands.', 6000);
         return; }
+      const noIntro = /[?&]nointro\b/.test(location.search);   // automated tests only
+      if (!noIntro) intro.startIntro(s);
       startGame(s); saveNow('new');
-      toast(`Welcome to ${CITIES[s.cityId].name}, ${s.player.artistName}.`, 5000);
-      toast('Nobody knows your name yet. Open Music (N) to write your first song, or grab a day job (J on the map) to pay rent.', 6000);
+      if (!noIntro) showWelcome(s);
     },
     onCancel: () => { closeCreator(); if (editMode) { R.mode = 'play'; resize(); $('hud').classList.remove('hidden'); document.body.classList.add('playing'); } else showTitle(); },
   });
@@ -483,12 +485,31 @@ function sleepHere() {
   toast(`You slept ${Math.round(slept / 60)} hours. ${cal.formatDate()}, 8:00 AM.`, 4000);
 }
 stage.initStage({ save: () => saveNow('stage') });
+function showWelcome(s) {
+  const dev = input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb';
+  const btn = { kb: 'keyboard keys', pad: 'controller buttons', touch: 'on-screen buttons' }[dev];
+  openPanel(`<h2>Welcome to ${esc(CITIES[s.cityId].name)}, ${esc(s.player.artistName)}</h2>
+    <p>Nobody knows your name yet. You've got ${money(s.finances.cash)}, a ${esc((HOMES[s.home.type] || HOMES.apartment).name.toLowerCase())} in ${esc(R.theme.districts[(HOMES[s.home.type] || HOMES.apartment).district])}, and rent due every Monday.</p>
+    <p>The next few minutes walk you through the basics: getting around, a day job to pay the bills, writing, recording and dropping your first song, getting heard, and booking your first show. Follow the tip card in the corner. It moves on as soon as you've done each thing, and a gold <b>!</b> on the minimap shows where to go.</p>
+    <p class="hint">Tips use the ${btn}. You can skip the intro from the tip card, and reread every tip later from the menu → Game guide.</p>
+    <div class="row"><button class="gold" data-action="close">Let's go</button></div>`, (a) => { if (a === 'close') closePanel(); });
+}
+intro.initIntro({
+  device: () => (input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb'),
+  inInterior: () => !!R.interior, playerPos: () => (R.player && !R.interior ? R.player.pos : R.player ? R.player.pos : null), camYaw: () => R.cam.yaw,
+  cityName: () => R.theme.name, hasGear: () => music.hasGear(),
+  nearest: (kind) => { if (!R.city || !R.player) return null; const p = (R.interior ? game.state.player.cityPos : null) || R.player.pos; let best = null, bd = Infinity;
+    for (const i of R.city.interactables) { const ok = kind === 'home' ? ((i.target === 'home' || i.target === 'prop') && i.mine) : i.target === kind; if (!ok) continue; const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i; } }
+    return best ? { x: best.x, z: best.z } : null; },
+  openHelp: () => openMenu('guide'),
+});
 life.initLife({ travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry() });
 
 // Music screens. Buying home gear rebuilds the room so the gear appears.
 // Pressing N opens the music screens for wherever you are (home setup if you're home with gear, else phone).
 function atStudio() { return R.interiorKind === 'home' && music.hasGear() ? 'home' : 'phone'; }
 function music_(place, view) {
+  bus.emit('uiOpened', 'music');
   openStudio(place, { view, theme: R.theme, onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') { const p = { x: R.player.pos.x, z: R.player.pos.z }, ry = R.player.rotY; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, ry); } } });
 }
 function sleep() {
@@ -602,6 +623,7 @@ addEventListener('keydown', (e) => {
 
 // ---------------- panels: map/taxi, shop, bag, menu ----------------
 function openMap(taxi = false) {
+  bus.emit('uiOpened', 'map');
   const s = game.state, outdoors = !R.interior;
   const px = R.player.pos.x, pz = R.player.pos.z;
   const here = outdoors ? R.city.districtAt(px, pz) : null;
@@ -678,9 +700,10 @@ function openMenu(view = 'main') {
         <div class="item"><div><b>Home</b><small>${esc(prop.homeInfo(s).name)}${prop.homeInfo(s).rentWeekly ? ` · rent ${money(prop.homeInfo(s).rentWeekly)}/week, charged Mondays` : ' · owned'}</small></div><button data-action="phone" data-app="homes">Homes</button></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
       </div>
-      <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div>`,
+      <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="guide">Game guide</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div>`,
     people: `<h2>People you've met</h2><div class="list">${Object.values(s.contacts).sort((a, b) => b.friendship - a.friendship).map((k) => `<div class="item"><div><b>${esc(k.name)}</b><small>${esc(talk.relationshipLabel(k.friendship))} · friendship ${k.friendship} · ${esc(k.job)} · ${esc(R.theme.districts[k.district] || k.district)} · talked ${k.talks}×${k.knowsYouRap ? ' · knows you rap' : ''}</small></div></div>`).join('') || '<p>Nobody yet. Walk up to people and press E to talk.</p>'}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth <b>${money(life.netWorth().total)}</b> (property equity ${money(life.netWorth().property)}, businesses ${money(life.netWorth().business)}) · Bills about ${money(life.weeklyBills())}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
+    guide: `${intro.guideHtml()}<div class="row"><button data-action="v" data-v="main">Back</button><button data-action="introRestart">${s.intro && !s.intro.done ? 'Restart the intro' : 'Replay the intro'}</button></div>`,
     settings: `<h2>Settings</h2><div class="list">
       <div class="item"><div><b>Graphics quality</b><small>Now: ${R.quality}${s.settings.quality === 'auto' ? ' (auto)' : ''}</small></div><div class="chips">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-action="q" data-q="${q}" class="${s.settings.quality === q ? 'on' : ''}">${q}</button>`).join('')}</div></div>
       <div class="item"><div><b>Concert minigame</b><small>Play your shows in the rhythm game (on phones it plays like Piano Tiles; controller A/B/X/Y; keyboard D/F/J/K). Off: shows play themselves from your stage skill.</small></div><button data-action="rGame">${s.settings.rhythmGame === false ? 'Off' : 'On'}</button></div>
@@ -712,6 +735,7 @@ function openMenu(view = 'main') {
     if (act === 'vGender') { s.player.voiceGender = ds.v; saveNow('voice'); return openMenu('settings'); }
     if (act === 'vRate') { s.player.voiceRate = Number(ds.v); saveNow('voice'); return openMenu('settings'); }
     if (act === 'vHear') { const m = document.getElementById('vSetMsg'); previewVoice(s.player.voice || 'buttery', Number(s.player.voiceRate || 1), s.player.artistName, s.player.voiceGender || 'male').catch((e) => { if (m) m.textContent = e.message || 'The voice could not play.'; }); return; }
+    if (act === 'introRestart') { intro.restartIntro(); closePanel(); toast('Intro restarted. Follow the tip card.'); return; }
     if (act === 'rEasy') { s.settings.rhythmEasy = !s.settings.rhythmEasy; return openMenu('settings'); }
     if (act === 'rDiff') { s.settings.rhythmDiff = ds.q; return openMenu('settings'); }
     if (act === 'afire') { s.settings.autoFire = s.settings.autoFire === false; return openMenu('settings'); }
@@ -778,6 +802,7 @@ function frame() {
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
   if (stageOpen() || concertOpen()) { if (concertOpen()) renderConcert(renderer, dt); endFrame(); return; }   // on stage: draw the concert, not the city
   const s = game.state, modal = panelOpen() || miniOpen() || stageOpen(), talking = dialogOpen();
+  intro.updateIntro(dt);
   const jailed = crime.inPrison() && R.interiorKind === 'prison';
   if (!modal) cal.tick(clockDt * (jailed ? crime.PRISON_SPEED : 1));
   // one-shot actions
@@ -838,6 +863,7 @@ function frame() {
     if (s.job && s.job.task) dots.push({ x: s.job.task.x, z: s.job.task.z, color: '#f2a20c', r: 10, label: 'D', edge: true });
     for (const p of R.peds.list) if (!p.free && p.state !== 'dead') dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
     dots.unshift(...street.mapDots().filter((d) => d.ring)); dots.push(...street.mapDots().filter((d) => !d.ring));
+    const it_ = intro.introTarget(); if (it_) dots.push({ x: it_.x, z: it_.z, color: '#ffd23f', r: 11, label: '!', edge: true, ring: true });
     drawMinimap(R.city, R.player.pos.x, R.player.pos.z, R.cam.yaw, dots, R.player.rotY);
   }
   sky.position.copy(camera.position);
@@ -860,7 +886,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
+  window.__rm = { R, game, intro, drive, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
   concert: concertInfo, open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;

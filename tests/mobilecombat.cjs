@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
   const ev = (f, a) => page.evaluate(f, a);
-  await page.goto('http://localhost:8765/'); await ev(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
+  await page.goto('http://localhost:8765/?nointro'); await ev(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
   await page.tap('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Phone Shooter'); await page.tap('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(800);
   await ev(() => { const { R, exitInterior, game, cb } = window.__rm; if (R.interior) exitInterior(); const c = cb.ensureCombat(game.state); c.guns = ['pistol']; c.ammo = { pistol: 60 }; c.mags = { pistol: 15 }; c.equipped = 'fists'; c.drawn = false; });
   await sleep(600);

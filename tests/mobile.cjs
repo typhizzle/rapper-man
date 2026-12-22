@@ -5,7 +5,7 @@ const OUT = process.argv[2] || '/tmp/claude-0/s/276319733315/scratchpad';
   const ctx = await b.newContext({ ...devices['iPhone 13'] });
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://localhost:8765/index.html'); await page.waitForSelector('#title:not(.hidden)'); await page.waitForTimeout(500);
+  await page.goto('http://localhost:8765/index.html?nointro'); await page.waitForSelector('#title:not(.hidden)'); await page.waitForTimeout(500);
   await page.screenshot({ path: OUT + '/20-m-title.png' });
   await page.tap('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Phone Kid'); await page.waitForTimeout(400);
   await page.screenshot({ path: OUT + '/21-m-creator.png' });

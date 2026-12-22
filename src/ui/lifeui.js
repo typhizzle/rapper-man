@@ -10,6 +10,7 @@ import { CITIES } from '../data/cities.js';
 import * as rel from '../systems/relations.js';
 import * as sm from '../systems/socialmedia.js';
 import * as prop from '../systems/property.js';
+import { bus } from '../core/events.js';
 import * as biz from '../systems/business.js';
 import * as night from '../systems/nightlife.js';
 import * as P from '../industry/population.js';
@@ -41,6 +42,7 @@ const APPS = [
   ['garage', 'Garage', '🚗'], ['shows', 'Shows', '🎤'], ['videos', 'Videos', '🎬'], ['awards', 'Awards', '🏆'],
 ];
 export function openPhone(app = 'home', arg) {
+  bus.emit('uiOpened', 'phone');
   const s = game.state; rel.ensureSocial(s);
   if (app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
   if (app === 'videos') return stage.openVideos();

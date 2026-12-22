@@ -42,7 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const closeAll = async () => { await ev(() => { document.querySelector('#panel:not(.hidden) [data-action="close"]')?.click(); }); await sleep(150); await ev(() => { if (!document.getElementById('panel').classList.contains('hidden')) window.__rm.open.menu && document.querySelector('#panel [data-action="close"]')?.click(); }); };
   const open = async (name, fn, arg) => { await closeAll(); await ev(([f, a]) => { const o = window.__rm.open[f]; Array.isArray(a) ? o(...a) : a !== undefined ? o(a) : o(); }, [fn, arg]); await sleep(450); await check(name); };
 
-  await page.goto('http://localhost:8765/'); await ev(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await sleep(500);
+  await page.goto('http://localhost:8765/?nointro'); await ev(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await sleep(500);
   await check('01-title');
   await click('[data-slot="1"][data-do="new"]'); await sleep(500);
   for (const t of ['identity', 'start', 'body', 'face', 'hair', 'clothes', 'ink', 'bling', 'acc']) { if (await click(`#ctabs [data-tab="${t}"]`)) { await sleep(250); await check('02-creator-' + t); } }

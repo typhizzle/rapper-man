@@ -4,7 +4,7 @@ const OUT = '/tmp/claude-0/s/276319733315/scratchpad'; const sleep = (ms) => new
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await b.newPage({ viewport: { width: 1280, height: 800 } }); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Crew UI'); await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(800);
   await page.evaluate(() => { window.__rm.game.state.finances.cash = 20000; });
   await page.keyboard.press('KeyN'); await sleep(500); await page.click('#panelCard [data-action="tab"][data-v="beats"]'); await sleep(400);

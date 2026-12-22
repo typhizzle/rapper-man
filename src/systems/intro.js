@@ -1,0 +1,120 @@
+// Guided intro for a brand-new career: a short welcome, then one objective at a time that walks the
+// player through the basics. Each step finishes when the player actually does the thing (checked
+// from the save state), shows the right buttons for keyboard, controller or touch, and points
+// toward where to go with a gold marker on the minimap and a direction/distance readout.
+import { game } from '../core/state.js';
+import { bus } from '../core/events.js';
+
+let ctx = null, card = null, last = '', tick = 0, moved = 0, lastPos = null;
+
+// ctx: { device(): 'kb'|'pad'|'touch', inInterior(), playerPos(), camYaw(), nearest(kind) -> {x,z}|null,
+//        cityName(), hasGear(), openHelp() }
+export function initIntro(c) {
+  ctx = c;
+  bus.on('uiOpened', (what) => { const s = game.state; if (!s || !s.intro || s.intro.done) return; s.intro.seen ||= {}; s.intro.seen[what] = true; });
+  bus.on('newDay', () => { const s = game.state; if (s && s.intro && !s.intro.done) { s.intro.seen ||= {}; s.intro.seen.newDay = true; } });
+}
+
+export function startIntro(s) { s.intro = { step: 0, done: false, skipped: false, seen: {} }; }
+export function introActive() { const s = game.state; return !!(s && s.intro && !s.intro.done); }
+
+const K = {
+  use: { kb: 'E', pad: 'A', touch: 'Use' }, map: { kb: 'M', pad: 'View (⧉)', touch: 'Map' }, music: { kb: 'N', pad: 'X', touch: 'Music' },
+  phone: { kb: 'P', pad: 'Y', touch: 'Phone' }, menu: { kb: 'Esc', pad: 'Start (☰)', touch: '☰' }, industry: { kb: 'K', pad: 'X → Industry', touch: 'Music → Industry' },
+};
+const key = (k) => `<kbd>${K[k][ctx.device()]}</kbd>`;
+const songs = (s) => (s.music && s.music.songs) || [];
+
+export const STEPS = [
+  { id: 'move', title: 'Get moving',
+    text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Drag on the <b>left</b> side of the screen to walk and on the <b>right</b> side to look around.' })[ctx.device()],
+    done: () => moved > 2.5 },
+  { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door and press ${key('use')} to head out into ${ctx.cityName()}.`,
+    done: () => !ctx.inInterior() },
+  { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,
+    done: (s) => !!s.intro.seen.map },
+  { id: 'job', title: 'Get a day job', text: () => `Rent comes out every Monday, and music won't pay at first. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Shifts are short minigames that pay cash.`,
+    target: () => ctx.nearest('work'), done: (s) => !!s.job },
+  { id: 'write', title: 'Write your first song', text: () => `Press ${key('music')} to open the studio app. Make a new song, then fill in the bars (75 words or more) or let the AI songwriter draft it for you. You can also import your own MP3 or WAV.`,
+    done: (s) => songs(s).some((x) => x.imported || (x.lyrics && x.lyrics.words >= 75) || x.recorded || (x.sections || []).some((sec) => (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length >= 75)) },
+  { id: 'record', title: 'Record it',
+    text: () => ctx.hasGear() ? `You've got gear at home. Go to your recording setup and press ${key('use')}, then record the song.` : `You don't have gear at home yet. Follow the gold marker to a studio and press ${key('use')} to book time and record.`,
+    target: () => ctx.hasGear() ? ctx.nearest('home') : ctx.nearest('studio'), done: (s) => songs(s).some((x) => x.recorded || x.imported) },
+  { id: 'release', title: 'Drop it', text: () => `Open ${key('music')} and go to <b>Release</b>. Put the song out as a single. A small promo budget helps it get heard. Most first songs start slow, and that's normal.`,
+    done: (s) => songs(s).some((x) => x.releaseId) },
+  { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} and open the social app. Post about your new single to pull in listeners and followers.`,
+    done: (s) => !!(s.social && s.social.posts && s.social.posts.length) },
+  { id: 'rank', title: 'See where you stand', text: () => `Open Industry (${key('industry')}) to see the charts and your world rank among 12.56 million artists. Everyone else's careers keep moving too.`,
+    done: (s) => !!s.intro.seen.industry },
+  { id: 'show', title: 'Book a show', text: () => `Follow the gold marker to the <b>★</b> stage and press ${key('use')}. Book an open mic, then come back that night and perform it live in the rhythm game.`,
+    target: () => ctx.nearest('stage'), done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)) },
+  { id: 'sleep', title: 'End the day', text: () => `Head home and use your bed to sleep, or open ${key('music')} → <b>Sim</b> to skip ahead a week. The game saves on its own.`,
+    target: () => ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
+];
+
+function ensureCard() {
+  if (card) return card;
+  card = document.createElement('div'); card.id = 'introCard';
+  card.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return; const s = game.state;
+    if (b.dataset.i === 'skip') { if (s.intro.confirmSkip) { s.intro.done = true; s.intro.skipped = true; render(true); } else { s.intro.confirmSkip = true; render(true); } }
+    if (b.dataset.i === 'noskip') { s.intro.confirmSkip = false; render(true); }
+    if (b.dataset.i === 'help') ctx.openHelp();
+    if (b.dataset.i === 'finish') { s.intro.finished = false; render(true); }
+  });
+  document.getElementById('hud').appendChild(card);
+  return card;
+}
+
+function arrow(t) {
+  const p = ctx.playerPos(); if (!t || !p || ctx.inInterior()) return '';
+  const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d < 6) return '<div class="iArrow">You\'re here</div>';
+  // angle relative to where the camera faces (camera looks along -sin(yaw), -cos(yaw))
+  const ang = Math.atan2(dx, dz) - (ctx.camYaw() + Math.PI);
+  return `<div class="iArrow"><span style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)">⬆</span> ${Math.round(d)} m</div>`;
+}
+
+function render(force) {
+  const s = game.state, el = ensureCard();
+  if (!s || !s.intro || (s.intro.done && !s.intro.finished)) { el.classList.add('hidden'); return; }
+  let html;
+  if (s.intro.finished) {
+    html = `<div class="iHead"><b>That's the basics</b></div><p>You're on your own now. A few more things to try: buy a car at a <b>C</b> dealership, meet people and date through your contacts, hit the <b>♪</b> clubs and parties, sign with a label, shoot music videos, and battle at the <b>B</b>.</p><p class="iSmall">Open the menu (${key('menu')}) → <b>Game guide</b> any time to read these tips again.</p><div class="iRow"><button data-i="finish" class="gold">Got it</button></div>`;
+  } else {
+    const st = STEPS[s.intro.step];
+    html = `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b></div><p>${st.text()}</p>${arrow(st.target && st.target())}
+      ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
+  }
+  if (force || html !== last) { el.innerHTML = html; last = html; }
+  el.classList.remove('hidden');
+}
+
+// Called every frame from the game loop.
+export function updateIntro(dt) {
+  const s = game.state; if (!ctx || !s || !s.intro) { if (card) card.classList.add('hidden'); return; }
+  const p = ctx.playerPos();
+  if (p && lastPos) moved += Math.min(2, Math.hypot(p.x - lastPos.x, p.z - lastPos.z)); lastPos = p ? { x: p.x, z: p.z } : null;
+  tick += dt; if (tick < 0.25) return; tick = 0;
+  if (!s.intro.done) {
+    let guard = 0;
+    while (s.intro.step < STEPS.length && STEPS[s.intro.step].done(s) && guard++ < STEPS.length) {
+      s.intro.step++; moved = 0;
+      bus.emit('toast', s.intro.step < STEPS.length ? `✔ ${STEPS[s.intro.step - 1].title}` : '✔ Intro complete');
+    }
+    if (s.intro.step >= STEPS.length) { s.intro.done = true; s.intro.finished = true; }
+  }
+  render(false);
+}
+
+// The current target for the minimap marker, or null.
+export function introTarget() {
+  const s = game.state; if (!ctx || !s || !s.intro || s.intro.done) return null;
+  const st = STEPS[s.intro.step]; return st && st.target ? st.target() : null;
+}
+
+// The help page: every step's tip, for the Game guide in the menu.
+export function guideHtml() {
+  return `<h2>Game guide</h2><div class="list">${STEPS.map((st) => `<div class="item col"><div><b>${st.title}</b><small>${st.text()}</small></div></div>`).join('')}
+    <div class="item col"><div><b>Beyond the basics</b><small>Cars at <b>C</b> dealerships, gas at <b>G</b>, fixes at <b>M</b>. Meet people on the street and keep in touch through your phone. Clubs and parties are <b>♪</b>. Labels, features, producers, music videos and tours are all in the studio app. Rap battles are at the <b>B</b>.</small></div></div></div>`;
+}
+export function restartIntro() { const s = game.state; startIntro(s); s.intro.step = 0; }

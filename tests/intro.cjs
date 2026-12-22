@@ -1,0 +1,87 @@
+// Intro: a new career gets a welcome, then each step finishes when the player does the thing.
+// Checks layout on PC, phone portrait and phone landscape, skip, the menu guide, and that old saves get no intro.
+const { chromium, devices } = require('playwright');
+const OUT = process.argv[2] || '/tmp/claude-0/s/276319733315/scratchpad';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+async function newCareer(page, city) {
+  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.waitForSelector('#title:not(.hidden)'); await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Intro Test');
+  if (city) await page.evaluate((c) => { const t = [...document.querySelectorAll('#creator button')].find((e) => e.textContent.trim() === 'Start'); t.click(); [...document.querySelectorAll('#creator button')].find((e) => e.textContent.trim() === c).click(); }, city);
+  await page.evaluate(() => document.getElementById('cDone').click()); await page.waitForSelector('#hud:not(.hidden)'); await sleep(800);
+}
+const step = (page) => page.evaluate(() => { const s = window.__rm.game.state; return s.intro ? (s.intro.done ? 'done' : window.__rm.intro.STEPS[s.intro.step].id) : 'none'; });
+const waitStep = async (page, id, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { if ((await step(page)) === id) return true; await sleep(150); } return false; };
+function overlaps(page) { return page.evaluate(() => { const c = document.getElementById('introCard'); if (!c || c.classList.contains('hidden')) return 'hidden'; const r = c.getBoundingClientRect(); const bad = [];
+  if (r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) bad.push('offscreen');
+  for (const sel of ['#hudbtns button:not(.hidden)', '#minimap', '#hud .tl', '#hud .tr', '#touch button', '#touch .stick', '.tbtn', '#prompt']) for (const e of document.querySelectorAll(sel)) { if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') continue; const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
+    if (q.left < r.right - 2 && q.right > r.left + 2 && q.top < r.bottom - 2 && q.bottom > r.top + 2) bad.push(sel + ':' + (e.textContent || e.id).trim().slice(0, 12)); }
+  return bad.join(', ') || 'clear'; }); }
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // ---------- PC: full walk through every step ----------
+  { const page = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+    await newCareer(page);
+    ok(await page.evaluate(() => /Welcome to/.test(document.getElementById('panelCard').textContent)), 'welcome panel shows');
+    await page.screenshot({ path: OUT + '/intro-welcome.png' });
+    await page.evaluate(() => document.querySelector('#panelCard [data-action="close"]').click()); await sleep(400);
+    ok(await step(page) === 'move', 'step 1 is move');
+    ok(/W A S D/.test(await page.textContent('#introCard')), 'keyboard hint shown on PC');
+    for (const k of ['KeyW', 'KeyS', 'KeyW']) { await page.keyboard.down(k); await sleep(2200); await page.keyboard.up(k); if (await step(page) !== 'move') break; }
+    ok(await waitStep(page, 'outside'), 'moving finishes step 1');
+    await page.evaluate(() => window.__rm.exitInterior()); ok(await waitStep(page, 'map'), 'going outside finishes step 2');
+    await page.screenshot({ path: OUT + '/intro-pc.png' });
+    console.log('  pc card: ' + await overlaps(page));
+    await page.keyboard.press('KeyM'); await sleep(300); await page.keyboard.press('Escape'); ok(await waitStep(page, 'job'), 'opening the map finishes step 3');
+    ok(await page.evaluate(() => /\d+ m/.test(document.getElementById('introCard').textContent)), 'job step shows distance to the nearest J');
+    await page.screenshot({ path: OUT + '/intro-pc-job.png' });
+    await page.evaluate(() => window.__rm.jobs.apply('retail')); ok(await waitStep(page, 'write'), 'getting a job finishes step 4');
+    await page.evaluate(() => { const m = window.__rm.music; const x = m.newSong('First One', 'trap'); x.sections[0].bars = Array(16).fill('I came up from the bottom with a dream and a plan tonight'); });
+    ok(await waitStep(page, 'record'), 'writing 75+ words finishes step 5');
+    ok(await page.evaluate(() => /studio/i.test(document.getElementById('introCard').textContent)), 'record step points to a studio (no home gear)');
+    await page.evaluate(() => { const m = window.__rm.music, s = window.__rm.game.state; s.finances.cash = 5000; const x = s.music.songs[0]; const r = m.record(x, Object.keys(window.__rm.music.STUDIOS || {})[0] || 'block'); if (!x.recorded) { x.recorded = { day: 0, studio: 'block', mix: 0.6, live: true }; x.status = 'recorded'; } });
+    ok(await waitStep(page, 'release'), 'recording finishes step 6');
+    await page.evaluate(() => { const m = window.__rm.music, s = window.__rm.game.state; const r = m.releaseMusic({ type: 'single', title: 'First One', songIds: [s.music.songs[0].id], promo: 0 }); if (!s.music.songs[0].releaseId) throw new Error('release failed ' + JSON.stringify(r)); });
+    ok(await waitStep(page, 'post'), 'releasing finishes step 7');
+    await page.evaluate(async () => { const sm = await import('/src/systems/socialmedia.js'); const r = sm.post({ kind: 'text', text: 'New single out now' }); if (!r.ok) throw new Error(r.msg); });
+    ok(await waitStep(page, 'rank'), 'posting finishes step 8');
+    await page.keyboard.press('KeyK'); await sleep(400); await page.keyboard.press('Escape'); ok(await waitStep(page, 'show'), 'opening industry finishes step 9');
+    ok(await page.evaluate(() => /\d+ m|here/.test(document.getElementById('introCard').textContent)), 'show step points at the stage');
+    await page.evaluate(async () => { const sh = await import('/src/systems/shows.js'); const s = window.__rm.game.state; sh.ensureShows(s).history.push({ day: 0, venue: 'openmic' }); });
+    ok(await waitStep(page, 'sleep'), 'a show finishes step 10');
+    await page.evaluate(() => { window.__rm.cal.skipTo(8); }); ok(await waitStep(page, 'done'), 'a new day finishes the intro');
+    await sleep(500); ok(/That's the basics/.test(await page.textContent('#introCard')), 'finish card shows');
+    await page.screenshot({ path: OUT + '/intro-pc-done.png' });
+    await page.evaluate(() => document.querySelector('#introCard [data-i="finish"]').click()); await sleep(400);
+    ok(await page.evaluate(() => document.getElementById('introCard').classList.contains('hidden')), 'finish card closes');
+    await page.keyboard.press('Escape'); await sleep(300); await page.evaluate(() => [...document.querySelectorAll('#panelCard button')].find((e) => e.textContent === 'Game guide').click()); await sleep(300);
+    ok(/Game guide/.test(await page.textContent('#panelCard')) && /Get a day job/.test(await page.textContent('#panelCard')), 'menu Game guide lists the tips');
+    await page.screenshot({ path: OUT + '/intro-guide.png' });
+    await page.evaluate(() => window.__rm.saveNow('t')); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await page.click('[data-slot="1"][data-do="continue"]').catch(() => page.click('[data-slot="1"]')); await sleep(1500);
+    ok(await page.evaluate(() => window.__rm.game.state.intro.done && document.getElementById('introCard').classList.contains('hidden')), 'finished intro stays finished after reload');
+    ok(!errors.length, 'no errors ' + errors.join(' | '));
+    await page.close(); }
+  // ---------- phone portrait, landscape: layout + touch hints + skip ----------
+  for (const [name, dev] of [['portrait', devices['iPhone 13']], ['landscape', devices['iPhone 13 landscape']]]) {
+    const ctx = await b.newContext({ ...dev, deviceScaleFactor: 1 }); const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await newCareer(page, 'Chicago');
+    const wp = await page.evaluate(() => { const r = document.getElementById('panelCard').getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= -1; });
+    ok(wp, name + ': welcome fits');
+    await page.evaluate(() => document.querySelector('#panelCard [data-action="close"]').click()); await sleep(400);
+    ok(/left/.test(await page.textContent('#introCard')), name + ': touch hint shown');
+    await page.evaluate(() => window.__rm.exitInterior()); await sleep(600);
+    await page.evaluate(() => { window.__rm.game.state.intro.step = 3; }); await sleep(700);
+    console.log(`  ${name} card: ` + await overlaps(page));
+    await page.screenshot({ path: `${OUT}/intro-${name}.png` });
+    await page.evaluate(() => document.querySelector('#introCard [data-i="skip"]').click()); await sleep(200);
+    await page.evaluate(() => document.querySelector('#introCard [data-i="skip"]').click()); await sleep(400);
+    ok(await page.evaluate(() => window.__rm.game.state.intro.done && document.getElementById('introCard').classList.contains('hidden')), name + ': skip (with confirm) hides the intro');
+    ok(!errors.length, name + ': no errors ' + errors.join(' | '));
+    await ctx.close(); }
+  // ---------- an old save (no intro field) gets no intro ----------
+  { const page = await b.newPage({ viewport: { width: 1280, height: 720 } });
+    await newCareer(page); await page.evaluate(() => { delete window.__rm.game.state.intro; window.__rm.saveNow('t'); }); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
+    await page.click('[data-slot="1"][data-do="continue"]').catch(() => page.click('[data-slot="1"]')); await sleep(1500);
+    ok(await page.evaluate(() => !window.__rm.game.state.intro && (!document.getElementById('introCard') || document.getElementById('introCard').classList.contains('hidden'))), 'existing saves get no intro'); await page.close(); }
+  await b.close(); console.log(fails ? `INTRO FAIL (${fails})` : 'INTRO DONE');
+})();

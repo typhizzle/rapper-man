@@ -4,7 +4,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
   const page = await b.newPage({ viewport: { width: 1280, height: 760 } }); const errs = []; page.on('pageerror', e => errs.push(e.message));
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Clock Test');
   await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(1500);

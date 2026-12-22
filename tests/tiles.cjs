@@ -8,7 +8,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await (await b.newContext(devices['iPhone 13'])).newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://localhost:8765/index.html'); await page.waitForSelector('#title:not(.hidden)'); await sleep(800);
+  await page.goto('http://localhost:8765/index.html?nointro'); await page.waitForSelector('#title:not(.hidden)'); await sleep(800);
   await page.evaluate(() => [...document.querySelectorAll('#title button')].find((x) => /New career/.test(x.textContent)).click()); await sleep(1500);
   await page.fill('#f_artistName', 'Tile Guy'); await page.tap('#cDone'); await page.waitForSelector('#hud:not(.hidden)'); await sleep(1000);
   // Settings

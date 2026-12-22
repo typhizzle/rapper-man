@@ -90,7 +90,7 @@ function fieldHtml(f) {
     case 'slider': return `<input type="range" id="f_${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${val(f)}">${f.unit ? `<div class="hint" id="u_${f.key}">${val(f)} ${f.unit} (${Math.floor(val(f) / 30.48)}'${Math.round((val(f) / 2.54) % 12)}")</div>` : ''}`;
     case 'toggles': return `<div class="chips">${f.items.map(([k, l]) => `<button data-k="${k}" data-src="a" data-toggle="1" class="${draft.a[k] ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
     case 'voicepreview': return voiceOk === false ? NO_VOICE : `<button class="ghost" data-preview="1">▶ Hear this voice</button><div class="hint" id="vPrevMsg"></div>`;
-    case 'homes': return Object.entries(HOMES).map(([k, h]) => `<button class="homecard ${draft.p.homeType === k ? 'on' : ''}" data-home="${k}"><b>${esc(h.name)}</b><small>${esc(h.blurb)}<br>Start with $${h.cash.toLocaleString()} · rent $${h.rentWeekly}/week</small></button>`).join('');
+    case 'homes': return Object.entries(HOMES).map(([k, h]) => `<button class="homecard ${draft.p.homeType === k ? 'on' : ''}" data-home="${k}"><b>${esc(h.name)}</b><small class="where">📍 ${esc(CITIES[draft.p.cityId].districts[h.district])} · ${h.district === 'hood' ? 'the hood' : 'the suburbs'}</small><small>${esc(h.blurb)}<br>Start with $${h.cash.toLocaleString()} · rent $${h.rentWeekly}/week</small></button>`).join('');
     default: return '';
   }
 }

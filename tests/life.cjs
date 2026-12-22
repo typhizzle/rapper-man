@@ -9,7 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errors = []; page.on('pageerror', (e) => errors.push(e.message + ' ' + (e.stack || '').split('\n')[1])); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 600)); });
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Test Trucks' : undefined));
   await page.addInitScript(() => { const e = console.error; console.error = (...a) => { e(...a, new Error().stack.split('\n').slice(2, 6).join(' | ')); }; });
-  await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.goto('http://localhost:8765/?nointro'); await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Life Tester');
   await page.click('#cDone'); await page.waitForSelector('#hud:not(.hidden)');
