@@ -93,8 +93,13 @@ button:disabled{opacity:.4;cursor:default}
 #introCard .iLink{background:transparent;color:var(--cream);border:1px solid rgba(246,239,230,.45)}
 #introCard .iSmall{font-size:12px;opacity:.8}
 @media (max-width:760px){#introCard{top:104px;left:96px;right:10px;width:auto;font-size:12.5px;padding:7px 9px}#introCard p{margin:3px 0}#introCard .iHead{font-size:14px}#introCard .iRow button{min-height:28px;font-size:12px}}
-@media (max-height:520px) and (orientation:landscape){#introCard{top:94px;bottom:auto;left:84px;right:auto;width:290px;font-size:12px;padding:6px 8px}#introCard .iHead{font-size:13px}#introCard .iRow button{min-height:26px}}
-body.onstage #introCard{display:none}
+@media (max-height:520px) and (orientation:landscape){#introCard{top:92px;bottom:auto;left:auto;right:10px;width:360px;font-size:12px;padding:6px 8px}#introCard .iArrow{display:none}#introCard .iHead{font-size:13px}#introCard .iRow button{min-height:26px}}
+body.onstage #introCard,body.onstage #introPtr{display:none}
+#introPtr{position:absolute;z-index:6;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:2px;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+#introPtr.hidden{display:none}
+#introPtr span{display:block;color:var(--gold);font-size:34px;line-height:1;animation:iPtr 1s ease-in-out infinite}
+#introPtr b{background:rgba(26,10,14,.9);color:var(--gold);border:1px solid var(--gold);border-radius:8px;padding:0 6px;font-size:12px}
+@keyframes iPtr{50%{opacity:.55}}
 #toasts{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
 .toast{background:rgba(26,10,14,.9);border-left:4px solid var(--gold);padding:8px 14px;border-radius:8px;font-weight:600;animation:tin .25s ease}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}}
@@ -336,6 +341,7 @@ body.touch #drivehud{top:auto;bottom:auto;top:104px;left:auto;right:10px;transfo
   <div id="crosshair"></div><div id="hurt"></div><div id="highfx"></div><div id="combathud" class="hidden"><div class="hp"><i id="chHp"></i></div><div class="hp arm" id="chArmWrap"><i id="chArm"></i></div><div class="wep" id="chWep"></div></div><div id="wanted" class="hidden"></div>
   <div id="drivehud" class="hidden"><div class="dhs"><b id="dhSpeed">0</b><small>MPH</small></div><div class="dhi"><div id="dhName">Car</div><div class="dhb">Fuel <span class="bar"><i id="dhFuel"></i></span></div><div class="dhb">Body <span class="bar"><i id="dhCond"></i></span></div><small class="k">W/S gas · brake/reverse · A/D steer · Space handbrake · E get out</small></div></div>
   <div id="prompt" class="hidden"></div>
+  <div id="introPtr" class="hidden"><span>➤</span><b></b></div>
   <div id="toasts"></div>
   <div id="savestat"></div>
   <div id="task" class="hidden"></div>

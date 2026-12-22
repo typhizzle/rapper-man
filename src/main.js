@@ -487,6 +487,44 @@ function sleepHere() {
   toast(`You slept ${Math.round(slept / 60)} hours. ${cal.formatDate()}, 8:00 AM.`, 4000);
 }
 stage.initStage({ save: () => saveNow('stage') });
+// Intro waypoint: a gold beacon over the place to go, plus an arrow on the screen edge when it's off-screen.
+const beacon = (() => {
+  const g = new THREE.Group(), gold = 0xffd23f;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = 20; beam.renderOrder = 5; g.add(beam);
+  const arrow = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 4), new THREE.MeshBasicMaterial({ color: gold })); head.rotation.x = Math.PI; head.position.y = 0;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.7, 0.32), new THREE.MeshBasicMaterial({ color: gold })); shaft.position.y = 0.8;
+  arrow.add(head, shaft); g.add(arrow);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 32), new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
+  g.visible = false; scene.add(g);
+  return { g, beam, arrow, ring, t: 0 };
+})();
+const _bv = new THREE.Vector3();
+function updateBeacon(dt) {
+  const t = intro.introTarget(), ptr = document.getElementById('introPtr');
+  if (!t || !R.player || R.mode !== 'play') { beacon.g.visible = false; if (ptr) ptr.classList.add('hidden'); return; }
+  beacon.t += dt; const y = R.interior ? 0 : R.city.groundY(t.x, t.z);
+  beacon.g.visible = true; beacon.g.position.set(t.x, y, t.z);
+  beacon.beam.visible = !R.interior;
+  beacon.arrow.position.y = (R.interior ? 1.9 : 3.4) + Math.sin(beacon.t * 3) * 0.25; beacon.arrow.rotation.y += dt * 2;
+  const pulse = 1 + (beacon.t % 1.2) / 1.2 * 0.6; beacon.ring.scale.set(pulse, pulse, 1); beacon.ring.material.opacity = 0.85 * (1 - (beacon.t % 1.2) / 1.2);
+  // screen-edge pointer
+  if (!ptr) return;
+  const d = Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z);
+  _bv.set(t.x, y + 2, t.z).project(camera);
+  const behind = _bv.z > 1; let x = _bv.x, yy = _bv.y; if (behind) { x = -x; yy = -yy; }
+  const onScreen = !behind && Math.abs(x) < 0.88 && Math.abs(yy) < 0.82;
+  if (onScreen || d < 4) { ptr.classList.add('hidden'); return; }
+  // ring around the middle of the screen, clear of the HUD at the edges
+  const W = innerWidth, H = innerHeight, ang = Math.atan2(yy * H, x * W), wide = W > H;
+  const rx = wide ? Math.min(W, H) * 0.45 : W * 0.2, ry = wide ? Math.min(W, H) * 0.3 : W * 0.2, cy = wide ? H * 0.47 : H * 0.58;
+  ptr.style.left = `${W / 2 + Math.cos(ang) * rx}px`; ptr.style.top = `${cy - Math.sin(ang) * ry}px`;
+  ptr.firstChild.style.transform = `rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)`;
+  ptr.lastChild.textContent = `${Math.round(d)} m`;
+  ptr.classList.remove('hidden');
+}
 function showWelcome(s) {
   const dev = input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb';
   const btn = { kb: 'keyboard keys', pad: 'controller buttons', touch: 'on-screen buttons' }[dev];
@@ -500,7 +538,8 @@ intro.initIntro({
   device: () => (input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb'),
   inInterior: () => !!R.interior, playerPos: () => (R.player && !R.interior ? R.player.pos : R.player ? R.player.pos : null), camYaw: () => R.cam.yaw,
   cityName: () => R.theme.name, hasGear: () => music.hasGear(),
-  nearest: (kind) => { if (!R.city || !R.player) return null; const p = (R.interior ? game.state.player.cityPos : null) || R.player.pos; let best = null, bd = Infinity;
+  nearest: (kind) => { if (R.interior) { const ex = R.interior.points.find((q) => q.kind === 'exit'); return ex ? { x: ex.x, z: ex.z, inside: true } : null; }
+    if (!R.city || !R.player) return null; const p = (R.interior ? game.state.player.cityPos : null) || R.player.pos; let best = null, bd = Infinity;
     for (const i of R.city.interactables) { const ok = kind === 'home' ? ((i.target === 'home' || i.target === 'prop') && i.mine) : i.target === kind; if (!ok) continue; const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i; } }
     return best ? { x: best.x, z: best.z } : null; },
   openHelp: () => openMenu('guide'),
@@ -868,6 +907,7 @@ function frame() {
     const it_ = intro.introTarget(); if (it_) dots.push({ x: it_.x, z: it_.z, color: '#ffd23f', r: 11, label: '!', edge: true, ring: true });
     drawMinimap(R.city, R.player.pos.x, R.player.pos.z, R.cam.yaw, dots, R.player.rotY);
   }
+  updateBeacon(dt);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   endFrame();

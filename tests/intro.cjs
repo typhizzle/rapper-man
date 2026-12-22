@@ -87,6 +87,6 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await page.click('[data-slot="1"][data-do="continue"]').catch(() => page.click('[data-slot="1"]')); await sleep(1500);
     ok(await page.evaluate(() => !!window.__rm.game.state.intro && window.__rm.intro.STEPS[window.__rm.game.state.intro.step || 0] !== undefined), 'an old save with a release also gets the intro');
     await page.evaluate(() => document.querySelector('#panelCard [data-action="close"]').click()); await page.evaluate(() => window.__rm.exitInterior()); await sleep(1500);
-    ok(await page.evaluate(() => window.__rm.game.state.intro.step >= 2), 'steps already done tick off on their own'); await page.close(); }
+    { let st = 0; for (let i = 0; i < 20 && st < 2; i++) { await sleep(300); st = await page.evaluate(() => window.__rm.game.state.intro.step); } console.log('  old-save step now', st, await page.evaluate(() => [!!window.__rm.R.interior, window.__rm.game.state.stats.metersWalked])); ok(st >= 2, 'steps already done tick off on their own'); } await page.close(); }
   await b.close(); console.log(fails ? `INTRO FAIL (${fails})` : 'INTRO DONE');
 })();

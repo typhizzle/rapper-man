@@ -31,8 +31,8 @@ export const STEPS = [
   { id: 'move', title: 'Get moving',
     text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Drag on the <b>left</b> side of the screen to walk and on the <b>right</b> side to look around.' })[ctx.device()],
     done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) },
-  { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door and press ${key('use')} to head out into ${ctx.cityName()}.`,
-    done: () => !ctx.inInterior() },
+  { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door (follow the gold arrow) and press ${key('use')} to head out into ${ctx.cityName()}.`,
+    target: () => ctx.nearest('exit'), done: () => !ctx.inInterior() },
   { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,
     done: (s) => !!s.intro.seen.map },
   { id: 'job', title: 'Get a day job', text: () => `Rent comes out every Monday, and music won't pay at first. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Shifts are short minigames that pay cash.`,
@@ -69,8 +69,8 @@ function ensureCard() {
 }
 
 function arrow(t) {
-  const p = ctx.playerPos(); if (!t || !p || ctx.inInterior()) return '';
-  const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d < 6) return '<div class="iArrow">You\'re here</div>';
+  const p = ctx.playerPos(); if (!t || !p) return '';
+  const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d < (t.inside ? 1.6 : 6)) return '<div class="iArrow">You\'re here</div>';
   // angle relative to where the camera faces (camera looks along -sin(yaw), -cos(yaw))
   const ang = Math.atan2(dx, dz) - (ctx.camYaw() + Math.PI);
   return `<div class="iArrow"><span style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)">⬆</span> ${Math.round(d)} m</div>`;
