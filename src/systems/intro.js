@@ -6,6 +6,9 @@ import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 
 let ctx = null, card = null, last = '', tick = 0, moved = 0, lastPos = null;
+// On phones the card shrinks to one line; it opens for a few seconds whenever the tip changes, and a tap toggles it.
+let lastTitle = '', openUntil = 0, pinned = false;
+const phone = () => matchMedia('(max-width:760px)').matches;
 
 // ctx: { device(): 'kb'|'pad'|'touch', inInterior(), playerPos(), camYaw(), nearest(kind) -> {x,z}|null,
 //        cityName(), hasGear(), openHelp() }
@@ -68,13 +71,14 @@ function workTip() {
     backinvan: ['Get back in the van', `Walk back to the work van and press ${key('use')} to get in. ${w.returning ? 'Your shift is over: the van goes back to the depot.' : 'Your next drop is waiting.'}`],
     return: ['Return the van', `Your shift is over. Drive the van back to <b>${w.place}</b> (blue beam) and park it out front to clock out and get paid.${w.called ? ' Your manager already called — hurry.' : ''}`],
   }[w.kind];
-  return T && { title: T[0], text: T[1], target: w.target };
+  return T && { title: T[0], text: T[1], target: w.target, timer: w.timer || '' };
 }
 function ensureCard() {
   if (card) return card;
   card = document.createElement('div'); card.id = 'introCard';
   card.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return; const s = game.state;
+    const b = e.target.closest('button'), s = game.state;
+    if (!b) { if (phone()) { pinned = !el().classList.contains('compact') ? false : true; openUntil = 0; render(true); } return; }
     if (b.dataset.i === 'skip') { if (s.intro.confirmSkip) { s.intro.done = true; s.intro.skipped = true; render(true); } else { s.intro.confirmSkip = true; render(true); } }
     if (b.dataset.i === 'noskip') { s.intro.confirmSkip = false; render(true); }
     if (b.dataset.i === 'help') ctx.openHelp();
@@ -86,12 +90,13 @@ function ensureCard() {
 
 function arrow(t) {
   const p = ctx.playerPos(); if (!t || !p) return '';
-  const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d < (t.inside ? 1.6 : 6)) return '<div class="iArrow">You\'re here</div>';
+  const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (d < (t.inside ? 1.6 : 6)) return '<span class="iArrow">You\'re here</span>';
   // angle relative to where the camera faces (camera looks along -sin(yaw), -cos(yaw))
   const ang = Math.atan2(dx, dz) - (ctx.camYaw() + Math.PI);
-  return `<div class="iArrow"><span style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)">⬆</span> ${Math.round(d)} m</div>`;
+  return `<span class="iArrow"><span style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)">⬆</span> ${Math.round(d)} m</span>`;
 }
 
+const el = () => card;
 function render(force) {
   const s = game.state, el = ensureCard();
   if (!s || !s.intro || (s.intro.done && !s.intro.finished)) { el.classList.add('hidden'); return; }
@@ -100,11 +105,16 @@ function render(force) {
     html = `<div class="iHead"><b>That's the basics</b></div><p>You're on your own now. A few more things to try: buy a car at a <b>C</b> dealership, meet people and date through your contacts, hit the <b>♪</b> clubs and parties, sign with a label, shoot music videos, and battle at the <b>B</b>.</p><p class="iSmall">Open the menu (${key('menu')}) → <b>Game guide</b> any time to read these tips again.</p><div class="iRow"><button data-i="finish" class="gold">Got it</button></div>`;
   } else {
     const wt = workTip(), st = STEPS[s.intro.step];
-    html = wt ? `<div class="iHead"><span class="iNum work">💼 On the clock</span><b>${wt.title}</b></div><p>${wt.text}</p>${arrow(wt.target)}`
-      : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b></div><p>${st.text()}</p>${arrow(st.target && st.target())}
+    const title = wt ? wt.title : st.title;
+    if (title !== lastTitle) { lastTitle = title; openUntil = performance.now() + 7000; pinned = false; }
+    html = wt ? `<div class="iHead"><span class="iNum work">💼 Work</span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>`
+      : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text()}</p>
       ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
+  const compact = phone() && !s.intro.finished && !s.intro.confirmSkip && !pinned && performance.now() > openUntil;
+  el.classList.toggle('compact', compact);
+  document.body.classList.toggle('introwork', !!(!s.intro.finished && workTip()));
   el.classList.remove('hidden');
 }
 

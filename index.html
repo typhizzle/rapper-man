@@ -86,14 +86,20 @@ button:disabled{opacity:.4;cursor:default}
 #introCard .iHead{display:flex;gap:8px;align-items:center;font-size:15px}
 #introCard .iNum{background:var(--gold);color:#1a0a0e;border-radius:8px;padding:1px 7px;font-weight:900;font-size:12px}
 #introCard .iNum.work{background:#5aa0ff}
+#introCard .iNum{white-space:nowrap}
 #introCard kbd{background:#f6efe6;color:#1a0a0e;border-radius:5px;padding:0 5px;font-family:inherit;font-weight:800;font-size:12px;line-height:1.5;white-space:nowrap}
-#introCard .iArrow{display:inline-flex;gap:6px;align-items:center;font-weight:900;color:var(--gold);margin:2px 0}
-#introCard .iArrow span{display:inline-block;font-size:18px}
+#introCard .iArrow{display:inline-flex;gap:5px;align-items:center;font-weight:900;color:var(--gold);margin-left:auto;white-space:nowrap}
+#introCard .iTimer{font-weight:900;color:#ffd27a;white-space:nowrap}
+#introCard .iHead b{flex:0 1 auto;min-width:0}
+#introCard .iArrow span{display:inline-block;font-size:16px}
 #introCard .iRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}
 #introCard .iRow button{min-height:30px;padding:0 10px;font-size:13px}
 #introCard .iLink{background:transparent;color:var(--cream);border:1px solid rgba(246,239,230,.45)}
 #introCard .iSmall{font-size:12px;opacity:.8}
-@media (max-width:760px){#introCard{top:104px;left:96px;right:10px;width:auto;font-size:12.5px;padding:7px 9px}#introCard p{margin:3px 0}#introCard .iHead{font-size:14px}#introCard .iRow button{min-height:28px;font-size:12px}}
+@media (max-width:760px){#introCard{top:104px;left:96px;right:10px;width:auto;font-size:12px;padding:6px 9px;border-width:1.5px;border-radius:12px}#introCard p{margin:3px 0}#introCard .iHead{font-size:13px;gap:6px}#introCard .iNum{font-size:11px;padding:0 5px}#introCard .iRow button{min-height:26px;font-size:12px}
+  #introCard.compact{padding:5px 9px}#introCard.compact p,#introCard.compact .iRow{display:none}#introCard.compact .iHead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#introCard.compact .iHead::after{content:'ⓘ';opacity:.6;font-size:12px}
+  body.introwork #task{display:none}
+  body.touch #introPtr{display:none!important}}
 @media (max-height:520px) and (orientation:landscape){#introCard{top:92px;bottom:auto;left:auto;right:10px;width:360px;font-size:12px;padding:6px 8px}#introCard .iArrow{display:none}#introCard .iHead{font-size:13px}#introCard .iRow button{min-height:26px}}
 body.onstage #introCard,body.onstage #introPtr{display:none}
 #introPtr{position:absolute;z-index:6;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:2px;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
@@ -115,7 +121,7 @@ body.onstage #introCard,body.onstage #introPtr{display:none}
 #shiftBanner.sb-blue{border-color:#5aa0ff}#shiftBanner.sb-blue b{color:#5aa0ff}
 #shiftBanner.sb-red{border-color:#e8322b}#shiftBanner.sb-red b{color:#ff5a4f}
 @keyframes sbIn{from{opacity:0;transform:translate(-50%,-50%) scale(.85)}}
-@media (max-width:760px){#shiftBanner b{font-size:26px}#shiftBanner span{font-size:13px}#shiftBanner{top:42%}}
+@media (max-width:760px){#shiftBanner b{font-size:22px}#shiftBanner span{font-size:12px;font-weight:600}#shiftBanner{top:auto;bottom:calc(50% - 40px);padding:8px 14px;gap:3px;border-width:2px;max-width:70%}}
 #toasts{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
 .toast{background:rgba(26,10,14,.9);border-left:4px solid var(--gold);padding:8px 14px;border-radius:8px;font-weight:600;animation:tin .25s ease}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}}
@@ -177,7 +183,7 @@ body.touch #mini kbd{display:none}
 #mini .mres{text-align:center}#mini .mres h3{font-family:Anton,Impact,sans-serif;font-size:30px;color:var(--gold)}
 #task{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(26,10,14,.9);border:2px solid #f2a20c;border-radius:12px;padding:8px 14px;font-weight:700;text-align:center;font-size:15px}
 #task .late{color:#ff8a80}
-@media (max-width:760px){#task{top:auto;bottom:210px;font-size:13px}}
+@media (max-width:760px){#task{top:104px;bottom:auto;left:96px;right:10px;transform:none;font-size:12px;padding:4px 10px;border-width:1.5px;border-radius:10px;line-height:1.3}#task small{font-size:11px;font-weight:600}}
 /* dialogue */
 #dialog{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100% - 24px));z-index:25;background:rgba(26,10,14,.95);border:2px solid var(--gold);border-radius:16px;padding:14px 16px}
 #dialog .who{font-family:Anton,Impact,sans-serif;font-size:24px;color:var(--gold)}
@@ -204,9 +210,10 @@ body.touch #hudbtns button .k{display:none}
   #hud .tl .time,#hud .cash{font-size:24px}
   .bar{width:100px}
   #hudbtns{top:100px}
-  #toasts{top:auto;bottom:96px;width:calc(100% - 24px)}
+  #toasts{top:auto;bottom:150px;left:12px;transform:none;width:calc(100% - 180px);justify-items:start}
+  #toasts .toast:nth-last-child(n+3){display:none}
   table.gt{font-size:12px}table.gt th,table.gt td{padding:4px 3px}
-  .toast{font-size:14px;text-align:center}
+  .toast{font-size:12.5px;text-align:left;padding:6px 10px}
 }
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
 

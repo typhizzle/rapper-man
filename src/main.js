@@ -553,13 +553,14 @@ function workGuide() {
   if (miniOpen()) return { kind: 'minigame', place };
   if (t) {
     const end = cal.formatTime(t.endMinute), v = drive.vanPos(), inVan = drive.driving() && drive.vehicle().car.company;
+    const timer = t.phase === 'return' ? (t.called ? '⚠ manager called' : '') : t.left > 0 ? `⏱ ${Math.ceil(t.left)}s` : '⏱ LATE';
     const vanT = v && !v.other ? { x: v.x, z: v.z } : null;
-    if (R.interior) return { kind: t.phase === 'return' ? 'return' : 'getvan', place, end, target: exitT(), called: !!t.called };
-    if (t.phase === 'return') return inVan || !vanT ? { kind: 'return', place, end, called: !!t.called, target: { x: t.x, z: t.z } } : { kind: 'backinvan', place, end, returning: true, target: vanT };
-    if (inVan) return { kind: 'drive', place, end, target: { x: t.x, z: t.z } };
-    if (!t.drops && vanT && Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z) < 40 && Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > 40) return { kind: 'getvan', place, end, target: vanT };
-    if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45 || !vanT) return { kind: 'drop', place, end, target: { x: t.x, z: t.z } };
-    return { kind: 'backinvan', place, end, target: vanT };
+    if (R.interior) return { timer, kind: t.phase === 'return' ? 'return' : 'getvan', place, end, target: exitT(), called: !!t.called };
+    if (t.phase === 'return') return inVan || !vanT ? { timer, kind: 'return', place, end, called: !!t.called, target: { x: t.x, z: t.z } } : { timer, kind: 'backinvan', place, end, returning: true, target: vanT };
+    if (inVan) return { timer, kind: 'drive', place, end, target: { x: t.x, z: t.z } };
+    if (!t.drops && vanT && Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z) < 40 && Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > 40) return { timer, kind: 'getvan', place, end, target: vanT };
+    if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45 || !vanT) return { timer, kind: 'drop', place, end, target: { x: t.x, z: t.z } };
+    return { timer, kind: 'backinvan', place, end, target: vanT };
   }
   if (j.shiftDay === cal.dayIndex()) return null;   // between clocking in and the shift screen
   const sh = jobs.nextShift(); if (!sh || sh.day !== cal.dayIndex()) return null;
