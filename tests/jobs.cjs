@@ -64,7 +64,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(await ev(() => __rm.game.state.job.missStreak) === 1, 'skipping Wednesday counts as a missed shift');
   // ---- retail: Mon–Fri 9 AM – 3 PM; arrive 20 minutes late on Thursday ----
   await openDoor('restaurant'); await page.click('[data-action="quit"]'); await sleep(200); await close();
-  await openDoor('retail'); await page.click('[data-action="apply"]'); await ev(() => { __rm.game.state.job.hiredDay -= 1; }); await sleep(250);
+  await openDoor('retail'); await page.click('[data-action="apply"]'); await ev(() => { __rm.game.state.job.hiredDay -= 1; }); await sleep(250); await close(); await openDoor('retail');
   ok(/starts at 9:00 AM/.test(await panel()), 'retail at 8 AM: not yet'); await close();
   await at(3, 9, 20); await openDoor('retail');
   console.log('   retail panel:', (await panel()).slice(-220));

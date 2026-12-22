@@ -25,7 +25,10 @@ export function ext(b) { const h = mul(b.m, [b.dims[0] / 2, b.dims[1] / 2, b.dim
 // Which way the label faces in the world (before any tilt).
 export const labelDir = (b) => mul(b.m, FACES[b.label]);
 // Rotations that put the label on top (the box turns this way when you lift it).
-export function labelUp(b, pick = Math.random) { const ok = ROTS.filter((m) => mul(m, FACES[b.label])[1] === 1); return ok[Math.floor(pick() * ok.length)]; }
+// Which way is "up" in the label's text on each face (three.js BoxGeometry UV layout).
+const TEX_UP = [[0, 1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [0, 1, 0], [0, 1, 0]];
+// The rotation that puts the label on top with its text reading toward the back doors (where you stand).
+export function labelUp(b) { return ROTS.find((m) => mul(m, FACES[b.label])[1] === 1 && mul(m, TEX_UP[b.label])[2] === -1); }
 
 // The box's footprint on the floor and its highest point, tilt included.
 export function bounds(b) {
@@ -114,7 +117,11 @@ export function place(boxes, b, x, z, depth = 0) {
 }
 
 // Can it be lifted? Not while another box rests on it.
-export function onTop(boxes, b) { return boxes.filter((o) => o !== b && !o.gone && !o.held && (o.on || []).includes(b.id)); }
+export function onTop(boxes, b) {
+  const rb = bounds(b);
+  return boxes.filter((o) => { if (o === b || o.gone || o.held || !(o.on || []).includes(b.id)) return false;
+    const r = bounds(o); return overlap(r.x0, r.x1, rb.x0, rb.x1) > 0.005 && overlap(r.z0, r.z1, rb.z0, rb.z1) > 0.005 && r.top > rb.top; });
+}
 
 // A fresh load: boxes of mixed sizes dropped into the bay one at a time, labels facing every which way.
 let nextId = 1;

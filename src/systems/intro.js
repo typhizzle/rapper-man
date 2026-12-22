@@ -75,11 +75,12 @@ function workTip() {
     minigame: ['On the clock', `Work the shift: follow the instructions on screen. When it's over you get paid and the intro picks back up.`],
     getvan: ['Get in the work van', `The white company van is parked out front. Walk up to it and press ${key('use')} to get in.`],
     drive: ['Make your deliveries', `Drive to the <b>orange beam</b>. Park close, get out (${key('use')}), and walk up to the door to drop the package before the timer runs out. Your shift ends at <b>${w.end}</b>.`],
-    drop: ['Drop the package', `Get out of the van and walk to the door under the orange beam, then press ${key('use')} to deliver it.`],
+    unload: ['Find the package', `This stop needs package <b>#${w.pkg}</b>. Walk to the <b>back of the van</b> and press ${key('use')} to open it. ${w.holding != null ? `You're holding #${w.holding}: put it down in the van first. ` : ''}Find the box with #${w.pkg} on its label and tap it to lift it (if another box is on top, move that one first), then take it.`],
+    drop: ['Drop the package', `Carry package <b>#${w.pkg}</b> to the door under the orange beam and press ${key('use')} to deliver it.`],
     backinvan: ['Get back in the van', `Walk back to the work van and press ${key('use')} to get in. ${w.returning ? 'Your shift is over: the van goes back to the depot.' : 'Your next drop is waiting.'}`],
     return: ['Return the van', `Your shift is over. Drive the van back to <b>${w.place}</b> (blue beam) and park it out front to clock out and get paid.${w.called ? ' Your manager already called — hurry.' : ''}`],
   }[w.kind];
-  const van = w.vanAway != null && ['drop', 'drive'].includes(w.kind) ? `<span class="iVan">🚐 ${w.vanAway} m</span>` : '';
+  const van = w.vanAway != null && ['drop', 'drive', 'unload'].includes(w.kind) ? `<span class="iVan">🚐 ${w.vanAway} m</span>` : '';
   return T && { title: T[0], text: T[1] + (w.vanAway != null ? ` Your van is <b>${w.vanAway} m</b> away (the white car on your map).` : ''), target: w.target, timer: (w.timer || '') + van };
 }
 function ensureCard() {

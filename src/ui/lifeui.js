@@ -9,6 +9,7 @@ import { restore } from '../systems/needs.js';
 import { CITIES } from '../data/cities.js';
 import * as rel from '../systems/relations.js';
 import * as sm from '../systems/socialmedia.js';
+import * as inbox from '../systems/inbox.js';
 import * as prop from '../systems/property.js';
 import { bus } from '../core/events.js';
 import * as biz from '../systems/business.js';
@@ -62,7 +63,7 @@ export function openPhone(app = 'home', arg) {
 function phoneHome() {
   const s = game.state, p = rel.partner();
   return { html: `<h2>📱 Phone</h2><p class="muted">${cal.formatDate()} · ${cal.formatTime ? cal.formatTime() : ''} · ${money(s.finances.cash)}${p ? ` · ❤ ${esc(p.name)}` : ''}</p>
-    <div class="apps">${APPS.map(([id, n, i]) => `<button class="appbtn" data-action="app" data-app="${id}"><span>${i}</span>${n}${id === 'calendar' && night.invitedTonight() ? ' •' : ''}</button>`).join('')}
+    <div class="apps">${APPS.map(([id, n, i]) => `<button class="appbtn" data-action="app" data-app="${id}"><span>${i}</span>${n}${id === 'calendar' && night.invitedTonight() ? ' •' : ''}${id === 'clout' && inbox.unread() ? ` <b class="badge">${inbox.unread()}</b>` : ''}</button>`).join('')}
     <button class="appbtn" data-action="ext" data-fn="music"><span>🎙️</span>Music</button><button class="appbtn" data-action="ext" data-fn="industry"><span>📊</span>Industry</button></div>
     <div class="row"><button class="ghost" data-action="close">Put phone away</button></div>` };
 }
@@ -164,8 +165,44 @@ function family() {
 }
 
 // ---------------- Clout (social media) ----------------
-let photoData = null;
+let photoData = null, cloutTab = 'feed', dmOpen = null;
+const dmWho = (f) => `${f.verified ? '✔ ' : ''}${esc(f.name)} <small class="muted">${esc(f.handle || '')}</small>`;
 function clout() {
+  const so = inbox.ensureInbox(), un = inbox.unread();
+  const tabs = `<h2>📣 Clout</h2><div class="row tight ctabs">${[['feed', 'Feed'], ['dms', `Messages${un ? ` (${un})` : ''}`], ['mine', 'Your posts']].map(([k, n]) => `<button class="${cloutTab === k ? 'gold' : ''}" data-action="ctab" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const common = (a, ds) => {
+    if (a === 'ctab') { cloutTab = ds.v; dmOpen = null; return openPhone('clout'), true; }
+    if (a === 'artist') { closePanel(); return openArtist(Number(ds.id)), true; }
+    return false;
+  };
+  if (cloutTab === 'dms' && dmOpen) {
+    const m = so.dms.find((x) => x.id === dmOpen); if (m) inbox.markRead(m.id);
+    return { html: `${tabs}<div class="row tight"><button class="ghost" data-action="dmback">← Messages</button></div>
+      <h3>${m ? dmWho(m.from) : ''}</h3>${m && m.from.artistId != null ? `<p><a class="alink" data-action="artist" data-id="${m.from.artistId}">View profile</a></p>` : ''}
+      <div class="dmthread">${m ? m.thread.map((t) => `<div class="bub ${t.me ? 'me' : ''}">${esc(t.text)}</div>`).join('') : '<p>That message is gone.</p>'}</div>
+      ${m ? `<div class="row tight"><input id="dmText" maxlength="280" placeholder="Write a reply…" style="flex:1"><button class="gold" data-action="dmsend">Send</button></div>` : ''}`,
+      on: (a, ds) => { if (common(a, ds)) return; if (a === 'dmback') { dmOpen = null; return openPhone('clout'); }
+        if (a === 'dmsend') { const r = inbox.reply(dmOpen, document.getElementById('dmText').value); msg(r); ctx.save && ctx.save(); return openPhone('clout'); } } };
+  }
+  if (cloutTab === 'dms') {
+    const list = so.dms.slice().reverse();
+    return { html: `${tabs}<p class="muted">${list.length ? 'Tap a message to read it and reply.' : 'No messages yet. Drop music and post, and people will start sliding in.'}${so.knownBy.length ? ` · ${so.knownBy.length} celebrit${so.knownBy.length === 1 ? 'y knows' : 'ies know'} who you are` : ''}</p>
+      <div class="list">${list.slice(0, 60).map((m) => `<button class="item dmrow ${m.read ? '' : 'unread'}" data-action="dmopen" data-id="${m.id}"><div><b>${dmWho(m.from)}</b><small>${esc(m.thread[m.thread.length - 1].text).slice(0, 90)}</small></div><small class="muted">${cal.dayIndex() - m.day ? `${cal.dayIndex() - m.day}d` : 'today'}</small></button>`).join('')}</div>
+      ${list.some((m) => !m.read) ? '<div class="row"><button class="ghost" data-action="readall">Mark all read</button></div>' : ''}`,
+      on: (a, ds) => { if (common(a, ds)) return; if (a === 'dmopen') { dmOpen = ds.id; return openPhone('clout'); } if (a === 'readall') { so.dms.forEach((m) => { m.read = true; }); return openPhone('clout'); } } };
+  }
+  if (cloutTab === 'mine') {
+    const posts = so.posts.filter((p) => p.kind !== 'reply').slice(-20).reverse();
+    return { html: `${tabs}<p class="muted">Your posts and what people are saying. Reply to any comment.</p>
+      <div class="list">${posts.length ? posts.map((p) => `<div class="item col"><div>${esc(p.text)}</div>${p.photo ? `<img src="${p.photo}" style="max-width:220px;border-radius:8px">` : ''}<small class="muted">${fmt(p.likes)} likes · ${fmt(p.comments)} comments · ${fmt(p.shares)} shares${p.viral ? ' · 🔥 viral' : ''}${p.backlash ? ' · 👎 backlash' : ''}</small>
+        ${(p.thread || []).map((c) => `<div class="cmt"><b>${dmWho(c.from)}</b> ${esc(c.text)}${c.replies.map((q) => `<div class="cmt sub"><b>${q.me ? 'You' : esc(c.from.name)}</b> ${esc(q.text)}</div>`).join('')}
+          <div class="row tight"><input id="cr_${esc(c.id)}" maxlength="200" placeholder="Reply…"><button data-action="creply" data-post="${esc(p.id)}" data-c="${esc(c.id)}">Reply</button></div></div>`).join('')}</div>`).join('') : '<p>You haven\'t posted yet. Go to Feed and post something.</p>'}</div>`,
+      on: (a, ds) => { if (common(a, ds)) return; if (a === 'creply') { const r = inbox.replyComment(ds.post, ds.c, document.getElementById('cr_' + ds.c).value); msg(r); ctx.save && ctx.save(); return openPhone('clout'); } } };
+  }
+  const F = cloutFeed();
+  return { html: tabs + F.html.replace('<h2>📣 Clout</h2>', ''), on: (a, ds) => { if (common(a, ds)) return; return F.on(a, ds); } };
+}
+function cloutFeed() {
   const s = game.state, so = sm.ensureSocialMedia(s), tr = sm.trends();
   const targets = [...new Set([...(s.industry?.followed || []), ...Object.values(s.contacts).filter((k) => k.artistId != null).map((k) => k.artistId), ...(s.beef?.beefs || []).map((b) => b.targetId)])].filter((id) => id != null).slice(0, 40);
   const rels = (s.music.releases || []).slice(-6).reverse();
@@ -179,7 +216,7 @@ function clout() {
         <textarea id="cText" rows="3" maxlength="280" placeholder="What's on your mind?" style="width:100%"></textarea>
         <div class="row tight"><label class="btn">📷 Picture<input type="file" id="cPhoto" accept="image/*" hidden></label><span id="cPhotoName" class="muted">${photoData ? 'picture attached' : ''}</span>
         <button data-action="hottake">Hot take idea</button><button class="gold" data-action="post">Post</button></div></div>
-      <h3>Feed</h3><div class="list">${feed.map((f) => `<div class="item col"><div><b>${f.mine ? 'You' : `<a class="alink" data-action="artist" data-id="${f.artistId}">${esc(f.name)}</a>`}</b> <small>· ${fmt(f.likes)} likes${f.viral ? ' · 🔥 viral' : ''}${f.backlash ? ' · 👎 backlash' : ''}</small></div><div>${esc(f.text)}</div>${f.photo ? `<img src="${f.photo}" style="max-width:220px;border-radius:8px">` : ''}${!f.mine && f.artistId != null ? `<div class="row tight"><input id="r_${esc(f.id)}" placeholder="Reply…" maxlength="200"><button data-action="reply" data-id="${f.artistId}" data-post="${esc(f.id)}">Reply</button></div>` : ''}</div>`).join('')}</div>
+      <h3>Feed</h3><div class="list">${feed.map((f) => `<div class="item col"><div><b>${f.mine ? 'You' : `<a class="alink" data-action="artist" data-id="${f.artistId}">${esc(f.name)}</a>`}</b>${f.aboutYou ? ' <span class="chip">about you</span>' : ''} <small>· ${fmt(f.likes)} likes${f.viral ? ' · 🔥 viral' : ''}${f.backlash ? ' · 👎 backlash' : ''}</small></div><div>${esc(f.text)}</div>${f.photo ? `<img src="${f.photo}" style="max-width:220px;border-radius:8px">` : ''}${!f.mine && f.artistId != null ? `<div class="row tight"><input id="r_${esc(f.id)}" placeholder="Reply…" maxlength="200"><button data-action="reply" data-id="${f.artistId}" data-post="${esc(f.id)}">Reply</button></div>` : ''}</div>`).join('')}</div>
       <div class="row">${back()}</div>`,
     on: (a, ds) => {
       if (a === 'artist') { closePanel(); return openArtist(Number(ds.id)); }

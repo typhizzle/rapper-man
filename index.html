@@ -111,6 +111,29 @@ body.onstage #introCard,body.onstage #introPtr{display:none}
 @keyframes iPtr{50%{opacity:.55}}
 #shiftBanner{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:6px;padding:14px 26px;border-radius:16px;background:rgba(26,10,14,.92);border:3px solid var(--gold);text-align:center;pointer-events:none;z-index:7;animation:sbIn .35s ease-out;max-width:calc(100% - 24px)}
 #shiftBanner.hidden{display:none}
+#cargo{position:fixed;inset:0;z-index:29;background:#14100d}
+.ctabs button{flex:1}
+.appbtn .badge{background:#e0453a;color:#fff;border-radius:9px;padding:0 6px;font-size:11px}
+.dmrow{display:flex;justify-content:space-between;align-items:center;text-align:left;width:100%;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.dmrow small{display:block;color:rgba(255,255,255,.72);font-weight:400}
+.dmrow b{color:#fff}
+.dmrow.unread b{color:var(--gold)}
+.dmthread{display:flex;flex-direction:column;gap:6px;margin:8px 0;max-height:46vh;overflow:auto}
+.dmthread .bub{align-self:flex-start;background:rgba(255,255,255,.1);padding:8px 11px;border-radius:14px 14px 14px 4px;max-width:82%}
+.dmthread .bub.me{align-self:flex-end;background:var(--gold);color:#1a0a0e;border-radius:14px 14px 4px 14px}
+.cmt{margin-top:6px;padding:6px 8px;border-left:2px solid rgba(255,255,255,.18)}
+.cmt.sub{margin-left:12px;border-color:var(--gold)}
+#cargo.hidden{display:none}
+#cargoCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#cargo .cTop,#cargo .cBot{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;pointer-events:none}
+#cargo .cTop{top:0;padding-top:max(12px,env(safe-area-inset-top));background:linear-gradient(#0009,#0000)}
+#cargo .cBot{bottom:0;padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000a)}
+#cargo button{pointer-events:auto}
+#cargoHead{font-size:20px;color:#fff;text-shadow:0 2px 4px #000}
+#cargoHead b{color:var(--gold)}
+#cargoMsg{color:#fff;font-size:14px;text-shadow:0 1px 3px #000;max-width:70%}
+#cargoMsg.bad{color:#ffb3a7}
+@media (max-width:760px){#cargoHead{font-size:16px}#cargoMsg{font-size:12.5px;max-width:58%}}
 #gameVersion{position:absolute;right:12px;bottom:10px;font-size:12px;font-weight:700;opacity:.65;letter-spacing:.04em}
 .phone .wday.today{outline:2px solid var(--gold);outline-offset:-2px}
 .phone .wday.dayoff{opacity:.55}
@@ -378,6 +401,9 @@ body.touch #drivehud{top:auto;bottom:auto;top:104px;left:auto;right:10px;transfo
 <div id="dialog" class="hidden"></div>
 <div id="stage" class="hidden"></div>
   <div id="mini" class="hidden"></div>
+  <div id="cargo" class="hidden"><canvas id="cargoCanvas"></canvas>
+    <div class="cTop"><div id="cargoHead"></div><button id="cargoClose" class="ghost">Close doors</button></div>
+    <div class="cBot"><div id="cargoMsg"></div><button id="cargoTake" class="gold hidden">Take this package</button></div></div>
 <div id="panel" class="hidden"><div class="card" id="panelCard"></div></div>
 
 <div id="touch">

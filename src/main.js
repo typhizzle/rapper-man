@@ -61,6 +61,9 @@ import { initHud, updateHud, drawMinimap, drawCarIcon, setPrompt, toast } from '
 import { openCreator, closeCreator, initCreatorEvents } from './ui/creator.js';
 import { VOICES, DELIVERY, VOICE_DESC, previewVoice } from './music/vocal.js';
 import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, initPanels, esc } from './ui/panels.js';
+import { openCargo, cargoOpen, closeCargo, _debug as cgDebug, _lift as cgLift, _drop as cgDrop, _take as cgTake } from './ui/cargo.js';
+const cargoDbg = { debug: cgDebug, lift: cgLift, drop: cgDrop, take: cgTake };
+import * as cargo from './systems/cargo.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -328,7 +331,8 @@ function findFocus() {
     return null;
   }
   const task = game.state.job && game.state.job.task;
-  if (task && task.phase !== 'return' && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: 'Deliver package' };
+  if (task && task.phase !== 'return' && Math.hypot(task.x - px, task.z - pz) < 2.6) return { type: 'drop', label: task.cargo ? (task.carry === task.pkg ? `Deliver package #${task.pkg}` : `This door needs package #${task.pkg}`) : 'Deliver package' };
+  const vr = !drive.driving() && vanRear(); if (task && task.phase !== 'return' && task.cargo && vr && Math.hypot(vr.x - px, vr.z - pz) < 2.2) return { type: 'vanback', label: task.carry != null ? `Open the back of the van (holding #${task.carry})` : `Open the back of the van (find #${task.pkg})` };
   if (drive.driving()) return { type: 'exitcar', label: drive.vehicle().car.company ? 'Get out of the van' : 'Get out of the car' };
   const rf = street.focus(px, pz); if (rf) return rf;
   const cf = drive.focus(px, pz); if (cf) return cf;
@@ -348,6 +352,7 @@ function interact(f) {
   if (f.type === 'ped') return startTalk(f.ped);
   if (f.type === 'person') { if (f.o.celeb) return life.startCelebTalk(f.o, () => saveNow('talk')); f.o.talking = true; return startTalk({ c: f.o.c, x: f.o.x, z: f.o.z, o: f.o }); }
   if (f.type === 'drop') return deliverDrop();
+  if (f.type === 'vanback') return openVanBack();
   if (f.type === 'car') { if (cb.ensureCombat().drawn) { cb.ensureCombat().drawn = false; street.refreshHeld(); } return drive.enter(); }
   if (f.type === 'rob') return street.rob(f.ped);
   if (f.type === 'exitcar') return drive.exit();
@@ -544,7 +549,7 @@ intro.initIntro({
     return best ? { x: best.x, z: best.z } : null; },
   openHelp: () => openMenu('guide'),
   work: () => workGuide(),
-  busy: () => panelOpen() || miniOpen() || stageOpen() || dialogOpen() || drive.driving(),
+  busy: () => panelOpen() || miniOpen() || stageOpen() || cargoOpen() || dialogOpen() || drive.driving(),
   popup: (title, html) => openPanel(`<div class="howto"><h2>${esc(title)}</h2>${html}<div class="row"><button class="gold" data-action="close">Got it</button></div></div>`, () => {}),
 });
 // What the player should be doing for their job right now (for the intro card), or null when off the clock.
@@ -562,7 +567,9 @@ function workGuide() {
     if (t.phase === 'return') return inVan || !vanT ? { timer, vanAway, kind: 'return', place, end, called: !!t.called, target: { x: t.x, z: t.z } } : { timer, vanAway, kind: 'backinvan', place, end, returning: true, target: vanT };
     if (inVan) return { timer, vanAway, kind: 'drive', place, end, target: { x: t.x, z: t.z } };
     if (!t.drops && vanT && Math.hypot(vanT.x - R.player.pos.x, vanT.z - R.player.pos.z) < 40 && Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > 40) return { timer, vanAway, kind: 'getvan', place, end, target: vanT };
-    if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45 || !vanT) return { timer, vanAway, kind: 'drop', place, end, target: { x: t.x, z: t.z } };
+    const near = Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) < 45;
+    if (t.cargo && near && t.carry !== t.pkg && vanT) { const rr = vanRear(); return { timer, vanAway, kind: 'unload', pkg: t.pkg, holding: t.carry, place, end, target: rr || vanT }; }
+    if (near || !vanT) return { timer, vanAway, kind: 'drop', pkg: t.pkg, place, end, target: { x: t.x, z: t.z } };
     return { timer, vanAway, kind: 'backinvan', place, end, target: vanT };
   }
   if (j.shiftDay === cal.dayIndex()) return null;   // between clocking in and the shift screen
@@ -653,17 +660,27 @@ const depotIt = () => R.city && R.city.interactables.find((i) => i.target === 'w
 function vanAtDepot() { const v = drive.vanPos(), d = depotIt(); return !!(v && !v.other && d && Math.hypot(v.x - d.x, v.z - d.z) < 18); }
 function startDelivery(sh) {
   const s = game.state, d = depotIt(), sp = drive.curbSpot(d.x, d.z);
-  s.job.task = { phase: 'deliver', endMinute: sh.end, drops: 0, onTime: 0, tips: 0 };
+  s.job.task = { phase: 'deliver', endMinute: sh.end, drops: 0, onTime: 0, tips: 0, cargo: [], carry: null };
+  loadVan(s.job.task, 9);
   s.job.van = { id: 'workvan', company: true, model: 'workvan', color: '#f3efe6', fuel: 80, condition: 100, miles: 0, mods: {}, pos: { x: sp.x, z: sp.z, ry: sp.ry }, cityId: s.cityId };
   drive.refreshVan(); nextDrop();
   toast('Your work van is parked out front. Hop in and follow the orange marker.', 5000); saveNow('shift');
 }
+// Boxes in the back of the van, each with a package number and the neighborhood it's going to.
+function loadVan(t, n) {
+  t.cargo ||= []; const areas = [...new Set(R.city.doors.map((d) => d.d).filter(Boolean))];
+  cargo.load(t.cargo, n, cargo.freshNums(t.cargo, n), areas.length ? areas : ['Local']);
+}
 function nextDrop() {
   const t = game.state.job.task, px = R.player.pos.x, pz = R.player.pos.z;
+  if (!t.cargo) { t.cargo = []; t.carry = null; }
+  if (t.cargo.filter((b) => !b.gone).length < 2) loadVan(t, 6);
   const cands = R.city.doors.filter((d) => { const dist = Math.hypot(d.x - px, d.z - pz); return dist > 90 && dist < 300; });
   const d = cands[Math.floor(Math.random() * cands.length)] || R.city.doors[0];
   const dist = Math.hypot(d.x - px, d.z - pz);
   Object.assign(t, { x: d.x, z: d.z, district: d.d, limit: Math.round(dist / 6 + 30), left: Math.round(dist / 6 + 30) });
+  const pool = t.cargo.filter((b) => !b.gone && b.num !== t.carry), pk = pool[Math.floor(Math.random() * pool.length)];
+  t.pkg = pk.num; pk.area = d.d || pk.area;
   showDropMarker();
 }
 function showDropMarker() {
@@ -680,6 +697,8 @@ function showDropMarker() {
 }
 function deliverDrop() {
   const s = game.state, t = s.job.task;
+  if (t.cargo && t.carry !== t.pkg) { toast(t.carry != null ? `You're holding #${t.carry}. This door needs package #${t.pkg}: swap it in the back of the van.` : `Grab package #${t.pkg} from the back of the van first.`, 3500); return; }
+  if (t.cargo) { const b = t.cargo.find((x) => x.num === t.carry && !x.gone); if (b) b.gone = true; t.carry = null; t.cargo = t.cargo.filter((x) => !x.gone); }
   t.drops++; const onTime = t.left > 0; if (onTime) t.onTime++;
   const tip = onTime ? Math.max(1, Math.round((t.left / t.limit) * 6)) : 0; t.tips += tip;
   toast(onTime ? `Delivered! +${money(jobs.wageOf())}${tip ? ` and ${money(tip)} tip` : ''}` : `Delivered late. +${money(jobs.wageOf())}, no tip.`);
@@ -704,6 +723,35 @@ function endDelivery() {
   const r = jobs.finishShift({ performance: perf, tips: t.tips, drops: t.drops, hoursPassed: 0 });
   shiftBanner('CLOCKED OUT', `${t.drops} drops · earned ${money(r.pay)}`, 'green', 4500);
   toast(`${t.called ? 'Your manager is not happy the van came back late. ' : ''}${r.msg}`, 6500); saveNow('shift');
+}
+// The van's back doors, when it's parked here (the cargo area faces backward).
+function vanRear() {
+  const v = game.state.job && game.state.job.van, vp = drive.vanPos(); if (!v || !vp || vp.other || vp.driving || R.interior) return null;
+  const ry = v.pos.ry || 0, back = 5.4 / 2 + 0.7; return { x: vp.x - Math.sin(ry) * back, z: vp.z - Math.cos(ry) * back };
+}
+function openVanBack() {
+  const t = game.state.job && game.state.job.task; if (!t || !t.cargo) return;
+  openCargo(t, { want: t.pkg, area: t.district,
+    onTake: (num) => { toast(`Got package #${num}. Take it to the door under the orange beam.`, 3500); saveNow('cargo'); },
+    onClose: () => { saveNow('cargo'); } });
+}
+// A box in your arms while you walk it to the door.
+let carried = null;
+function updateCarry() {
+  const t = game.state && game.state.job && game.state.job.task, P = R.player && R.player.avatar.userData.pose;
+  const show = !!(t && t.carry != null && !drive.driving() && !R.interior && !cargoOpen());
+  if (P) P.carry = show;
+  if (!show) { if (carried) carried.visible = false; return; }
+  const b = t.cargo && t.cargo.find((x) => x.num === t.carry);
+  if (!carried || carried.userData.num !== t.carry) {
+    if (carried) { carried.removeFromParent(); carried.geometry.dispose(); }
+    const d = b ? b.dims : [0.4, 0.3, 0.4];
+    carried = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.55, d[0]), Math.min(0.4, d[1]), Math.min(0.45, d[2])), new THREE.MeshStandardMaterial({ color: '#c89b62', roughness: 0.9 }));
+    carried.userData.num = t.carry; scene.add(carried);
+  }
+  carried.visible = true;
+  const ry = R.player.rotY ?? R.player.avatar.rotation.y;
+  carried.position.set(R.player.pos.x + Math.sin(ry) * 0.42, R.player.pos.y + 1.02, R.player.pos.z + Math.cos(ry) * 0.42); carried.rotation.y = ry;
 }
 function vanGone(reason) {   // wrecked, or the police took it back
   const s = game.state, t = s.job && s.job.task;
@@ -963,7 +1011,7 @@ function frame() {
   }
   if (R.mode !== 'play' || !game.state) { renderer.setClearColor(0x2a0d14); renderer.clear(); endFrame(); return; }
   if (stageOpen() || concertOpen()) { if (concertOpen()) renderConcert(renderer, dt); endFrame(); return; }   // on stage: draw the concert, not the city
-  const s = game.state, modal = panelOpen() || miniOpen() || stageOpen(), talking = dialogOpen();
+  const s = game.state, modal = panelOpen() || miniOpen() || stageOpen() || cargoOpen(), talking = dialogOpen();
   intro.updateIntro(dt);
   const jailed = crime.inPrison() && R.interiorKind === 'prison';
   if (!modal) cal.tick(clockDt * (jailed ? crime.PRISON_SPEED : 1));
@@ -1002,7 +1050,7 @@ function frame() {
   if (consume('interact') && !frozen) interact(R.focus);
   // markers pulse
   if (!R.interior) { const t = performance.now() / 600; for (const it of R.city.interactables) if (it.marker) it.marker.scale.setScalar(1 + Math.sin(t) * 0.08); }
-  updateDelivery(dt, modal);
+  updateDelivery(dt, modal); updateCarry();
   showReminder();
   updateLighting();
   const where = R.interior ? `${R.interior.name} · ${R.theme.name}` : `${R.theme.districts[R.city.districtAt(R.player.pos.x, R.player.pos.z)]} · ${R.theme.name}`;
@@ -1051,7 +1099,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
+  window.__rm = { cargoUi: { open: openVanBack, close: closeCargo, isOpen: cargoOpen, ...cargoDbg }, cargo, R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
   concert: concertInfo, open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;

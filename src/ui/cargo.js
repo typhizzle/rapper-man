@@ -36,7 +36,7 @@ function restQuat(b) {
   if (b.tilt) q.premultiply(new THREE.Quaternion().setFromAxisAngle(b.tilt.axis === 'z' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0), b.tilt.a));
   return q;
 }
-const HOLD = new THREE.Vector3(0, 1.22, 1.45);
+const HOLD = new THREE.Vector3(0.42, 1.0, 1.55);   // off to the right so you can still see the other boxes
 const live = () => R.task.cargo.filter((b) => !b.gone);
 const byId = (id) => R.task.cargo.find((b) => b.id === id);
 
@@ -68,7 +68,8 @@ function syncMesh(b) {
 export function openCargo(task, opts) {
   if (R) return;
   const el = $('cargo'); el.classList.remove('hidden');
-  const canvas = $('cargoCanvas');
+  // a fresh canvas each time: a closed WebGL context can't be reused
+  const old = $('cargoCanvas'), canvas = document.createElement('canvas'); canvas.id = 'cargoCanvas'; old.replaceWith(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace;
   const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 30);
@@ -87,7 +88,7 @@ function resize() {
   if (!R) return; const c = $('cargoCanvas'), w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight;
   R.renderer.setSize(w, h, false); R.camera.aspect = w / h;
   // fit the whole bay: pull the camera back on narrow (portrait) screens
-  const far = w / h < 0.9 ? 3.9 : 2.95; R.camera.position.set(0, 1.85, far); R.camera.lookAt(0, 0.35, -0.25); R.camera.updateProjectionMatrix();
+  HOLD.x = w / h < 0.9 ? 0.2 : 0.42; const far = w / h < 0.9 ? 3.45 : 2.95; R.camera.position.set(0, 1.85, far); R.camera.lookAt(0, 0.35, -0.25); R.camera.updateProjectionMatrix();
 }
 export function closeCargo() {
   if (!R) return;
@@ -203,6 +204,6 @@ function loop() {
   R.renderer.render(R.scene, R.camera);
 }
 export function _debug() { return R ? { held: R.held && R.held.num, want: R.opts.want, boxes: live().map((b) => ({ num: b.num, p: b.p, tilt: b.tilt, on: b.on, blocked: C.onTop(R.task.cargo, b).length > 0 })) } : null; }
-export const _lift = (num) => { const b = live().find((x) => x.num === num); if (b) lift(b); };
-export const _drop = (x, z) => putDown(x, z);
+export const _lift = (num) => { if (!R) return; const b = live().find((x) => x.num === num); if (b) lift(b); };
+export const _drop = (x, z) => R && putDown(x, z);
 export const _take = () => take();

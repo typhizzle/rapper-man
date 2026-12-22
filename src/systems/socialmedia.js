@@ -11,6 +11,7 @@ import * as ind from '../industry/industry.js';
 import * as P from '../industry/population.js';
 import * as rel from './relations.js';
 import { u01 } from '../industry/hash.js';
+import { makeComments, ensureInbox } from './inbox.js';
 
 export const KINDS = {
   text:     { name: 'Post',               reach: 1 },
@@ -38,9 +39,9 @@ export function post(opts) {
   const s = game.state, sm = ensureSocialMedia(s), K = KINDS[opts.kind]; if (!K) return { ok: false, msg: '?' };
   const text = String(opts.text || '').trim().slice(0, 280);
   if (!text && !opts.photo) return { ok: false, msg: 'Write something first.' };
-  const n = postsToday(); if (n >= 6) return { ok: false, msg: 'You\'ve posted a lot today. Your followers need a break.' };
+  const n = postsToday(); if (n >= 20) return { ok: false, msg: 'You\'ve posted 20 times today. Your followers need a break until tomorrow.' };
   const r = new Rng(`${s.worldSeed}:post:${sm.next}`), c = s.career, followers = Math.max(30, c.followers);
-  const spam = n >= 3 ? 0.5 : 1, trendHit = opts.kind === 'trend' && trends().includes(opts.trend) ? 1.4 : 1;
+  const spam = n >= 8 ? 0.35 : n >= 4 ? 0.6 : 1, trendHit = opts.kind === 'trend' && trends().includes(opts.trend) ? 1.4 : 1;
   const quality = Math.min(1.6, 0.6 + text.length / 220 + (opts.photo ? 0.3 : 0));
   let reach = followers * 0.12 * K.reach * spam * trendHit * quality * r.float(0.6, 1.4) + 40;
   let viral = false, backlash = false;
@@ -54,6 +55,7 @@ export function post(opts) {
   c.reputation = Math.max(-100, Math.min(100, (c.reputation || 0) + repD));
   const p = { id: 'po' + sm.next++, day: dayIndex(), kind: opts.kind, text, photo: opts.photo || null, likes, comments, shares, reach: Math.round(reach), viral, backlash, gained, targetId: opts.targetId ?? null, releaseId: opts.releaseId || null, replyTo: opts.replyTo || null };
   if (p.photo) { sm.photos++; for (const q of sm.posts.filter((x) => x.photo).slice(0, -8)) q.photo = null; }   // keep the last 8 pictures in the save
+  if (opts.kind !== 'reply') makeComments(p, r);
   sm.posts.push(p); if (sm.posts.length > 120) sm.posts.shift();
   // Calling an artist out: they notice if they're not far above you; it can start beef.
   let extra = '';
@@ -98,6 +100,7 @@ export function feed(limit = 30) {
     const tr = trends(), useTrend = u01(s.worldSeed, id, 303, d) < 0.25;
     out.push({ id: `d${d}:${id}`, artistId: id, name: P.nameOf(id), text: arr[Math.floor(u01(s.worldSeed, id, 302, d) * arr.length)] + (useTrend ? ' ' + tr[d % tr.length] : ''), likes: Math.round(ind.mlOf(id) * u01(s.worldSeed, id, 304, d) * 0.03 + 20), day: d });
   }
+  for (const m of (ensureInbox(s).mentions || []).slice(-10)) if (!ind.isDeadNow(m.artistId)) out.push({ id: m.id, artistId: m.artistId, name: P.nameOf(m.artistId), text: m.text, likes: m.likes, day: m.day, aboutYou: true });
   for (const p of sm.posts.slice(-15)) out.push({ id: p.id, mine: true, name: s.player.artistName, text: p.text, photo: p.photo, likes: p.likes, day: p.day, viral: p.viral, backlash: p.backlash });
   return out.sort((a, b) => b.day - a.day).slice(0, limit);
 }
