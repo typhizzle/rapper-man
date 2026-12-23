@@ -64,6 +64,8 @@ import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, 
 import { openCargo, cargoOpen, closeCargo, _debug as cgDebug, _lift as cgLift, _drop as cgDrop, _take as cgTake } from './ui/cargo.js';
 const cargoDbg = { debug: cgDebug, lift: cgLift, drop: cgDrop, take: cgTake };
 import * as cargo from './systems/cargo.js';
+import { initScrollHints } from './ui/scrollhint.js';
+initScrollHints();
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -543,7 +545,8 @@ intro.initIntro({
   device: () => (input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb'),
   inInterior: () => !!R.interior, playerPos: () => (R.player && !R.interior ? R.player.pos : R.player ? R.player.pos : null), camYaw: () => R.cam.yaw,
   cityName: () => R.theme.name, hasGear: () => music.hasGear(),
-  nearest: (kind) => { if (R.interior) { const ex = R.interior.points.find((q) => q.kind === 'exit'); return ex ? { x: ex.x, z: ex.z, inside: true } : null; }
+  nearest: (kind) => { if (R.interior && kind === 'sleep') { const b = R.interior.points.find((q) => q.kind === 'sleep'); return b ? { x: b.x, z: b.z, inside: true } : null; }
+    if (R.interior) { const ex = R.interior.points.find((q) => q.kind === 'exit'); return ex ? { x: ex.x, z: ex.z, inside: true } : null; }
     if (!R.city || !R.player) return null; const p = (R.interior ? game.state.player.cityPos : null) || R.player.pos; let best = null, bd = Infinity;
     for (const i of R.city.interactables) { const ok = kind === 'home' ? ((i.target === 'home' || i.target === 'prop') && i.mine) : i.target === kind; if (!ok) continue; const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i; } }
     return best ? { x: best.x, z: best.z } : null; },
@@ -909,8 +912,8 @@ function openMenu(view = 'main') {
         <div class="item"><div><b>Day job</b><small>${s.job ? `${esc(jobs.JOBS[s.job.id].title)} at ${esc(R.theme.work[s.job.id])} · ${s.job.shifts} shifts · ${money(s.job.earned)} earned` : 'None. Workplaces are blue J markers on the map.'}</small></div></div>
         <div class="item"><div><b>Home</b><small>${esc(prop.homeInfo(s).name)}${prop.homeInfo(s).rentWeekly ? ` · rent ${money(prop.homeInfo(s).rentWeekly)}/week, charged Mondays` : ' · owned'}</small></div><button data-action="phone" data-app="homes">Homes</button></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
-      </div><p class="muted" style="text-align:right;font-size:12px">V 0.0.0002</p>
-      <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="guide">Game guide</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div>`,
+      </div>
+      <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="guide">Game guide</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div><p class="muted vtag">V 0.0.0002</p>`,
     people: `<h2>People you've met</h2><div class="list">${Object.values(s.contacts).sort((a, b) => b.friendship - a.friendship).map((k) => `<div class="item"><div><b>${esc(k.name)}</b><small>${esc(talk.relationshipLabel(k.friendship))} · friendship ${k.friendship} · ${esc(k.job)} · ${esc(R.theme.districts[k.district] || k.district)} · talked ${k.talks}×${k.knowsYouRap ? ' · knows you rap' : ''}</small></div></div>`).join('') || '<p>Nobody yet. Walk up to people and press E to talk.</p>'}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth <b>${money(life.netWorth().total)}</b> (property equity ${money(life.netWorth().property)}, businesses ${money(life.netWorth().business)}) · Bills about ${money(life.weeklyBills())}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     guide: `${intro.guideHtml()}<div class="row"><button data-action="v" data-v="main">Back</button><button data-action="introRestart">${s.intro && !s.intro.done ? 'Restart the intro' : 'Replay the intro'}</button></div>`,

@@ -29,27 +29,30 @@ const K = {
 };
 const key = (k) => `<kbd>${K[k][ctx.device()]}</kbd>`;
 const songs = (s) => (s.music && s.music.songs) || [];
+const lastSong = (s) => songs(s).filter((x) => !x.releaseId).slice(-1)[0] || songs(s).slice(-1)[0];
+const wordsOf = (x) => (x.sections || []).reduce((n, sec) => n + (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length, 0);
 const dayIdx = () => Math.floor(game.state.calendar.minutes / 1440);
 
 export const STEPS = [
   { id: 'move', title: 'Get moving',
     text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Drag on the <b>left</b> side of the screen to walk and on the <b>right</b> side to look around.' })[ctx.device()],
     done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) },
-  { id: 'write', title: 'Write your first song', text: () => `You're a rapper, so let's make music. Press ${key('music')} to open the studio. Make a new song, pick a beat, then fill in the bars (75 words or more) or let the AI songwriter draft it. You can also import your own MP3 or WAV.`,
-    done: (s) => songs(s).some((x) => x.imported || (x.lyrics && x.lyrics.words >= 75) || x.recorded || (x.sections || []).some((sec) => (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length >= 75)) },
+  { id: 'write', title: 'Write your first song', text: (s) => { const x = s && lastSong(s);
+      if (!x) return `You're a rapper, so let's make music. Press ${key('music')} to open <b>Music</b>, then tap <b>New song</b>.`;
+      if (!x.imported && !x.beatId) return `<b>"${x.title}"</b> needs a beat. In the song screen, tap <b>Get a free beat</b> (free type beats cost nothing). Better beats come from producers in the <b>Beats</b> tab later. Closed it? Press ${key('music')} → <b>Songs</b> → <b>Open</b>.`;
+      const w = wordsOf(x); return `Now the lyrics: ${w}/75 words. Tap <b>Write it for me</b> for an AI draft, or type your own bars in the boxes (one line each). You can also import your own MP3 or WAV instead.`; },
+    done: (s) => songs(s).some((x) => x.imported || x.recorded || ((x.beatId) && ((x.lyrics && x.lyrics.words >= 75) || wordsOf(x) >= 75))) },
   { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door (follow the gold arrow) and press ${key('use')} to head out into ${ctx.cityName()}.`,
     target: () => ctx.nearest('exit'), done: () => !ctx.inInterior() },
   { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,
     done: (s) => !!s.intro.seen.map },
   { id: 'record', title: 'Record it',
-    text: () => ctx.hasGear() ? `You've got gear at home. Go to your recording setup and press ${key('use')}, then record the song.` : `You don't have gear at home yet. Follow the gold marker to a studio and press ${key('use')} to book time and record.`,
-    target: () => ctx.hasGear() ? ctx.nearest('home') : ctx.nearest('studio'), done: (s) => songs(s).some((x) => x.recorded || x.imported) },
-  { id: 'release', title: 'Drop it', text: () => `Open ${key('music')} and go to <b>Release</b>. Put the song out as a single. A small promo budget helps it get heard. You can drop up to ${10} songs a day, or put more together as an EP or album.`,
+    text: () => ctx.hasGear() ? `You've got gear at home. Press ${key('music')}, open your song and tap <b>Record here</b> (3 hours).` : `Songs get recorded at a studio. Follow the gold marker, press ${key('use')} at the door, open your song and tap <b>Record here</b>. A session costs about $60 and takes 3 hours. (Later you can buy gear to record at home.)`,
+    target: () => ctx.hasGear() ? null : ctx.nearest('studio'), done: (s) => songs(s).some((x) => x.recorded || x.imported) },
+  { id: 'release', title: 'Drop it', text: () => `Your song is recorded. In <b>Music</b> (${key('music')}) go to the <b>Release</b> tab: leave the type on <b>Single</b>, tick your song, and tap <b>Release now</b>. Promotion is optional: a small budget helps more people hear it.`,
     done: (s) => songs(s).some((x) => x.releaseId) },
-  { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} and open the social app. Post about your new single to pull in listeners and followers.`,
+  { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} for your phone and open <b>Clout</b>. Type anything in the box on the <b>Feed</b> tab and tap <b>Post</b>. (Pick <b>Release announcement</b> and your single for a bigger push.) People will start messaging you in the <b>Messages</b> tab.`,
     done: (s) => !!(s.social && s.social.posts && s.social.posts.length) },
-  { id: 'results', title: 'See how it did', text: (s) => songs(s).some((x) => x.stats && x.stats.day < dayIdx()) ? `Your first numbers are in. Open ${key('music')} → <b>Release</b> → <b>Stats</b> on your single to see plays, likes and new fans. Your first song always gets a few hundred curious listeners; after that it's up to quality, promotion and timing.` : `Plays and likes are counted at midnight. Keep doing your thing (or sleep) until tomorrow, then open ${key('music')} → <b>Release</b> → <b>Stats</b> to see how your first song did.`,
-    done: (s) => !!s.intro.seen.results },
   { id: 'rank', title: 'See where you stand', text: () => `Open Industry (${key('industry')}) to see the charts and your world rank among 12.56 million artists. Everyone else's careers keep moving too.`,
     done: (s) => !!s.intro.seen.industry },
   { id: 'job', title: 'Get a day job', text: () => `Music won't pay the bills at first, and rent comes out every Monday. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Each job has set shift times: be there when your shift starts and clock in.`,
@@ -61,8 +64,10 @@ export const STEPS = [
       <li>Miss 3 shifts in a row and you're fired.</li></ul><p>Follow the gold marker to the nearest job.</p>` }) },
   { id: 'show', title: 'Book a show', text: () => `Follow the gold marker to the <b>★</b> stage and press ${key('use')}. Book an open mic, then come back that night and perform it live in the rhythm game.`,
     target: () => ctx.nearest('stage'), done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)) },
-  { id: 'sleep', title: 'End the day', text: () => `Head home and use your bed to sleep, or open ${key('music')} → <b>Sim</b> to skip ahead a week. The game saves on its own.`,
-    target: () => ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
+  { id: 'sleep', title: 'End the day', text: () => `Your song's first numbers come in overnight. Follow the gold marker home and press ${key('use')} at your bed (<b>Sleep until morning</b>). The game saves on its own.`,
+    target: () => ctx.inInterior() ? ctx.nearest('sleep') || ctx.nearest('home') : ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
+  { id: 'results', title: 'See how it did', text: (s) => songs(s).some((x) => x.stats && x.stats.day < dayIdx()) ? `Your first numbers are in. Open ${key('music')} → <b>Release</b> → <b>Stats</b> on your single to see plays, likes and new fans. Your first song always gets a few hundred curious listeners; after that it's up to quality, promotion and timing.` : `Plays and likes are counted at midnight, so check back tomorrow: open ${key('music')} → <b>Release</b> → <b>Stats</b>.`,
+    done: (s) => !!s.intro.seen.results },
 ];
 
 // While you're working (or your shift is about to start), the card coaches the shift instead of the next step.
@@ -122,7 +127,13 @@ function render(force) {
       ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
-  const compact = phone() && !s.intro.finished && !s.intro.confirmSkip && !pinned && performance.now() > openUntil;
+  // With a menu open (Music, Phone…), the tip docks at the top of the screen above it, so you can read it while you follow it.
+  const pnl = document.getElementById('panel'), dock = !!(pnl && !pnl.classList.contains('hidden')) && !s.intro.finished;
+  const home = dock ? document.body : document.getElementById('hud');
+  if (el.parentNode !== home) home.appendChild(el);
+  el.classList.toggle('dock', dock); document.body.classList.toggle('introDock', dock);
+  if (dock) document.body.style.setProperty('--dockH', `${el.offsetHeight + 14}px`);
+  const compact = !dock && phone() && !s.intro.finished && !s.intro.confirmSkip && !pinned && performance.now() > openUntil;
   el.classList.toggle('compact', compact);
   document.body.classList.toggle('introwork', !!(!s.intro.finished && workTip()));
   el.classList.remove('hidden');
@@ -130,7 +141,7 @@ function render(force) {
 
 // Called every frame from the game loop.
 export function updateIntro(dt) {
-  const s = game.state; if (!ctx || !s || !s.intro) { if (card) card.classList.add('hidden'); return; }
+  const s = game.state; if (!ctx || !s || !s.intro) { if (card) { card.classList.add('hidden'); document.body.classList.remove('introDock'); } return; }
   const p = ctx.playerPos();
   if (p && lastPos) moved += Math.min(2, Math.hypot(p.x - lastPos.x, p.z - lastPos.z)); lastPos = p ? { x: p.x, z: p.z } : null;
   tick += dt; if (tick < 0.25) return; tick = 0;

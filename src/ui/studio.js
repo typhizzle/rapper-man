@@ -83,7 +83,7 @@ const VIEWS = {
         <label>Diss track aimed at<select id="sDiss" ${locked ? 'disabled' : ''}><option value="">Not a diss track</option>${dissTargets}</select></label>
         ${x.imported ? `<label>Audio<span class="val">${esc(x.imported.name)} · ${Math.round(x.imported.duration || 0)}s <button class="mini" data-action="playfile">▶ Play</button></span></label>` : `<label>Beat<select id="sBeat" ${locked ? 'disabled' : ''}><option value="">Choose a beat…</option>${beatsForSong}</select></label>`}
       </div>
-      ${x.imported ? '' : `<div class="row">${beat ? `<button data-action="beatplay" data-id="${beat.id}">${beatPlayer.playing && beatPlayer.playing.id === beat.id ? '■ Stop beat' : '▶ Play beat'}</button>` : '<span class="muted">No beat yet: get one in the Beats tab.</span>'}${beat && caps.vocal ? `<select id="sVoice">${VOICES.map(([k, nm]) => `<option value="${k}" ${k === (x.voice || game.state.player.voice || 'buttery') ? 'selected' : ''}>${nm} voice</option>`).join('')}</select><button data-action="demo">▶ Demo vocal</button>` : ''}</div>
+      ${x.imported ? '' : `<div class="row">${beat ? `<button data-action="beatplay" data-id="${beat.id}">${beatPlayer.playing && beatPlayer.playing.id === beat.id ? '■ Stop beat' : '▶ Play beat'}</button>` : `${locked ? '' : '<button class="gold" data-action="freebeat">Get a free beat</button> '}<span class="muted">No beat yet. Grab a free type beat now, or buy better ones from producers in the Beats tab.</span>`}${beat && caps.vocal ? `<select id="sVoice">${VOICES.map(([k, nm]) => `<option value="${k}" ${k === (x.voice || game.state.player.voice || 'buttery') ? 'selected' : ''}>${nm} voice</option>`).join('')}</select><button data-action="demo">▶ Demo vocal</button>` : ''}</div>
       ${beat && caps.vocal ? '<p class="hint">Demo vocal: an AI voice reads your bars over the beat. It speaks the words; it doesn\'t rap on beat or sing.</p>' : ''}`}
       ${locked ? '' : `<div class="st-write"><b>Song writer</b> ${caps.writer === false ? '<span class="muted">isn\'t available here: write your own bars below.</span>' : `<button data-action="write">${x.sections.some((s) => s.bars.some((b) => b.trim())) ? 'Rewrite with AI' : 'Write it for me'}</button><span class="muted">or write your own bars below.</span>`}</div>`}
       <div class="wc ${ls.ready ? 'ok' : ''}" id="sWC">${wcText(x)}</div>
@@ -276,6 +276,12 @@ async function onAction(act, ds) {
     case 'topic': ui.topic = ds.k; return render();
     case 'dowrite': return doWrite(x);
     case 'producer': return go('producer', { producerId: ds.id });
+    case 'freebeat': {   // one tap: a free type beat in the song's genre, put straight on the song
+      const x = music.song(ui.songId); if (!x) return;
+      const m = music.ensureMusic(), week = Math.floor(dayIndex() / 7), have = new Set(m.beats.map((b) => b.id));
+      const b = freeBeats(week, x.genre).find((q) => q.genre === x.genre && !have.has(q.id)) || freeBeats(week, x.genre).find((q) => !have.has(q.id)) || freeBeats(week, x.genre)[0];
+      music.ownBeat(b); x.beatId = b.id; touched(x); render(); return flash(`Got "${b.name}" (free type beat, ${b.bpm} BPM). It's on your song now: press ▶ Play beat to hear it.`);
+    }
     case 'buybeat': { const b = currentShopBeats().find((q) => q.id === ds.id); if (!b) return; const r = music.buyBeat(b); return flash(r.msg); }
     case 'pphire': { const p = producerRoster(s.cityId).find((q) => q.id === ui.producerId); const r = crew.hire(p); flash(r.msg); return render(); }
     case 'ppfire': { const r = crew.fire(); flash(r.msg); return render(); }
