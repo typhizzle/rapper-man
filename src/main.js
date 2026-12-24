@@ -238,6 +238,11 @@ function startGame(s) {
   game.state = s;
   if (s.dead) { R.mode = 'title'; $('title').classList.add('hidden'); cui.showDeath(s, () => { game.state = null; showTitle(); }); return; }
   if (s.crime && s.crime.prison && s.crime.prison.until != null) s.player.location = 'interior:prison';
+  // A delivery started before the work van existed has no van, no boxes and no schedule: drop it (no penalty).
+  if (s.job && s.job.task && s.job.id === 'delivery' && (!s.job.van || !s.job.task.cargo)) {
+    s.job.task = null; s.job.van = null;
+    setTimeout(() => toast('Delivery shifts now use a company van. Your old run was cleared with no penalty. Your next shift is in the Work app.', 7000), 1500);
+  }
   music.ensureMusic(s); ensureBeef(s); ensureGenres(s); ensureDeals(s); ensureLevel(s); ensureSocial(s); night.ensureNight(s); prop.ensureProps(s); ensureBiz(s); ensureSocialMedia(s); ind.ensureIndustry(s); ensureGarage(s).driving = false; cb.ensureCombat(s); crime.ensureCrime(s); lifestyle.ensureBody(s); s.combat.bleed = null; ensureNpcLife(s); ensureAwards(s); shows.ensureShows(s); ensureVideos(s); ensureBattles(s); ind.startIndustry();
   R.theme = CITIES[s.cityId] || CITIES.houston;
   R.city = createCity(R.theme);
