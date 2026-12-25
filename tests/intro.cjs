@@ -43,6 +43,7 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await page.screenshot({ path: OUT + '/intro-recchoice.png' });
     await page.click('#panelCard [data-action="ipick"][data-v="studio"]'); await sleep(400);
     await page.evaluate(() => window.__rm.exitInterior()); await sleep(800);
+    { const t0 = Date.now(); while (Date.now() - t0 < 4000 && !/Record here/.test(await page.textContent('#introCard'))) await sleep(150); }
     ok(/Record here/.test(await page.textContent('#introCard')) && /\d+ m/.test(await page.textContent('#introCard')), 'record step (outside): marker and distance to the studio');
     { const d = await page.evaluate(() => { const t = window.__rm.R.city.interactables.filter((i) => i.target === 'studio'), p = window.__rm.R.player.pos; return Math.min(...t.map((i) => Math.hypot(i.x - p.x, i.z - p.z))); });
       const shown = await page.evaluate(() => Number((document.getElementById('introCard').textContent.match(/(\d+) m/) || [])[1])); ok(Math.abs(d - shown) < 3, `distance shown is to the nearest studio (${shown} vs ${Math.round(d)})`); }
