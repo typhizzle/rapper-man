@@ -850,6 +850,7 @@ function openMap(taxi = false) {
   const lbl = R.city.interactables.filter((i) => i.target === 'home' && i.mine || i.target === 'store');
   openPanel(`<h2>${esc(R.theme.name)} map</h2><p>${outdoors ? `You're in ${esc(R.theme.districts[here])}.` : 'You\'re indoors.'} ${esc(R.theme.scene)}.</p>
     <div class="mapwrap"><canvas id="bigmap" width="520" height="520"></canvas>${Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => { const c = blockCenter(bx, bz); const [x, y] = R.city.toMap(c.x, c.z, 100); return `<div class="dlabel" style="left:${x}%;top:${y}%">${esc(R.theme.districts[d])}</div>`; }).join('')}</div>
+    <div class="maplegend">${MAP_KEYS.filter(([k]) => R.city.interactables.some((i) => mapKind(i) === k)).map(([k, letter, col, name]) => `<span><i style="background:${col}">${letter}</i>${name}</span>`).join('')}<span><i style="background:#3ad1ff">•</i>You</span>${drive.parkedPos() ? '<span><i style="background:#5fb0ff">🚗</i>Your car</span>' : ''}${drive.vanPos() ? '<span><i style="background:#fff;color:#111">🚐</i>Work van</span>' : ''}${s.job && s.job.task ? '<span><i style="background:#f2a20c">!</i>Delivery</span>' : ''}</div>
     <h3 style="margin-top:14px">Take a taxi</h3>${outdoors ? '' : '<p>Go outside to call a taxi.</p>'}
     <div class="list">${dests.map((t) => `<div class="item"><div><b>${esc(R.theme.districts[t.d])}</b> <small>${esc(DISTRICT_INFO[t.d].label)} · ${Math.round(t.dist)} m · ~${t.mins} min</small></div><button data-action="taxi" data-d="${t.d}" ${!outdoors || t.d === here ? 'disabled' : ''}>${t.d === here ? 'You\'re here' : money(t.fare)}</button></div>`).join('')}</div>
     <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => {
@@ -868,15 +869,19 @@ function openMap(taxi = false) {
   // draw the big map
   const g = $('bigmap').getContext('2d'); g.drawImage(R.city.mapCanvas, 0, 0, 520, 520);
   const dot = (x, z, col, r = 7) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, r, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke(); };
-  for (const i of lbl) dot(i.x, i.z, i.target === 'home' ? '#ffd23f' : '#e8322b', 6);
-  for (const i of R.city.interactables) if (i.target === 'work') dot(i.x, i.z, '#3a7bd5', 7);
+  const pin = (x, z, col, letter) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, 9, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = col === '#ffd23f' || col === '#ffffff' ? '#111' : '#fff'; g.font = 'bold 11px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, u, v + 0.5); g.textAlign = 'start'; g.textBaseline = 'alphabetic'; };
+  for (const i of R.city.interactables) { const k = mapKind(i), K = k && MAP_KEYS.find((q) => q[0] === k); if (K) pin(i.x, i.z, K[2], K[1]); }
   if (s.job && s.job.task) dot(s.job.task.x, s.job.task.z, '#f2a20c', 7);
   for (const [bx, bz] of Object.values(TAXI_STANDS)) { const c = blockCenter(bx, bz); dot(c.x + 34, c.z + 30, '#ffffff', 4); }
   { const c = drive.parkedPos(); if (c) { const [u, v] = R.city.toMap(c.x, c.z, 520); drawCarIcon(g, u, v, '#5fb0ff', 1.4); }
     const vn = drive.vanPos(); if (vn && !vn.other && !vn.driving) { const [u, v] = R.city.toMap(vn.x, vn.z, 520); drawCarIcon(g, u, v, '#ffffff', 1.4); } }
   if (outdoors) dot(px, pz, '#3ad1ff', 8);
-  g.fillStyle = '#f6efe6'; g.font = 'bold 13px Archivo, sans-serif'; g.fillText(`yellow home · red store · blue jobs · cyan you${drive.parkedPos() ? ' · 🚗 blue: your car' : ''}${drive.vanPos() ? ' · 🚗 white: work van' : ''}`, 10, 510);
 }
+// What the big map labels, with its letter and color.
+const MAP_KEYS = [['home', 'H', '#ffd23f', 'Home'], ['studio', 'R', '#e0457b', 'Recording studio'], ['work', 'J', '#3a7bd5', 'Jobs'], ['stage', '★', '#f2a20c', 'Show stage'],
+  ['venue', '♪', '#9b59ff', 'Clubs & venues'], ['battle', 'B', '#2fbf71', 'Rap battles'], ['store', '$', '#e8322b', 'Store'], ['dealer', 'C', '#14a3a3', 'Car dealer']];
+function mapKind(i) { if (i.target === 'home' || i.target === 'prop') return i.mine ? 'home' : null; return MAP_KEYS.some((k) => k[0] === i.target) ? i.target : null; }
 function openShop() {
   const s = game.state;
   openPanel(`<h2>24/7 Corner Store</h2><p>Cash: <b>${money(s.finances.cash)}</b>. Food goes in your bag — eat it any time.</p>

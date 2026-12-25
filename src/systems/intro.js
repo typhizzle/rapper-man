@@ -42,17 +42,17 @@ export const STEPS = [
       if (!x.imported && !x.beatId) return `<b>"${x.title}"</b> needs a beat. In the song screen, tap <b>Get a free beat</b> (free type beats cost nothing). Better beats come from producers in the <b>Beats</b> tab later. Closed it? Press ${key('music')} → <b>Songs</b> → <b>Open</b>.`;
       const w = wordsOf(x); return `Now the lyrics: ${w}/75 words. Tap <b>Write it for me</b> for an AI draft, or type your own bars in the boxes (one line each). You can also import your own MP3 or WAV instead.`; },
     done: (s) => songs(s).some((x) => x.imported || x.recorded || ((x.beatId) && ((x.lyrics && x.lyrics.words >= 75) || wordsOf(x) >= 75))) },
-  { id: 'outside', title: 'Step outside', text: () => `This is your place. Walk to the front door (follow the gold arrow) and press ${key('use')} to head out into ${ctx.cityName()}.`,
-    target: () => ctx.nearest('exit'), done: () => !ctx.inInterior() },
-  { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, blue <b>J</b>s are jobs, the gold <b>★</b> is where shows happen, and pink <b>♪</b>s are clubs and parties. You can also take a taxi from there.`,
-    done: (s) => !!s.intro.seen.map },
-  { id: 'record', title: 'Record it',
-    text: () => ctx.hasGear() ? `You've got gear at home. Press ${key('music')}, open your song and tap <b>Record here</b> (3 hours).` : `Songs get recorded at a studio. Follow the gold marker, press ${key('use')} at the door, open your song and tap <b>Record here</b>. A session costs about $60 and takes 3 hours. (Later you can buy gear to record at home.)`,
+  { id: 'record', title: 'Record it at a studio',
+    text: () => ctx.hasGear() ? `You've got gear at home. Press ${key('music')}, open your song and tap <b>Record here</b> (3 hours).`
+      : ctx.inInterior() ? `Songs get recorded at a <b>studio</b>. Head out: walk to your front door (follow the gold arrow) and press ${key('use')}. Then follow the gold marker to the studio (the pink <b>R</b> on your map).`
+      : `Follow the gold marker to the recording studio (the pink <b>R</b> on your map, ${key('map')}). Press ${key('use')} at the door, open your song and tap <b>Record here</b>. A session is about $60 and takes 3 hours.`,
     target: () => ctx.hasGear() ? null : ctx.nearest('studio'), done: (s) => songs(s).some((x) => x.recorded || x.imported) },
   { id: 'release', title: 'Drop it', text: () => `Your song is recorded. In <b>Music</b> (${key('music')}) go to the <b>Release</b> tab: leave the type on <b>Single</b>, tick your song, and tap <b>Release now</b>. Promotion is optional: a small budget helps more people hear it.`,
     done: (s) => songs(s).some((x) => x.releaseId) },
   { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} for your phone and open <b>Clout</b>. Type anything in the box on the <b>Feed</b> tab and tap <b>Post</b>. (Pick <b>Release announcement</b> and your single for a bigger push.) People will start messaging you in the <b>Messages</b> tab.`,
     done: (s) => !!(s.social && s.social.posts && s.social.posts.length) },
+  { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, pink <b>R</b>s are studios, blue <b>J</b>s are jobs, the gold <b>★</b> is the show stage, purple <b>♪</b>s are clubs, and green <b>B</b> is rap battles. You can also take a taxi from there.`,
+    done: (s) => !!s.intro.seen.map },
   { id: 'rank', title: 'See where you stand', text: () => `Open Industry (${key('industry')}) to see the charts and your world rank among 12.56 million artists. Everyone else's careers keep moving too.`,
     done: (s) => !!s.intro.seen.industry },
   { id: 'job', title: 'Get a day job', text: () => `Music won't pay the bills at first, and rent comes out every Monday. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Each job has set shift times: be there when your shift starts and clock in.`,
