@@ -39,6 +39,9 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await page.evaluate(() => { const x = window.__rm.game.state.music.songs[0]; x.title = 'First One'; x.sections[0].bars = Array(16).fill('I came up from the bottom with a dream and a plan tonight'); window.__rm.closePanel(); });
     ok(await waitStep(page, 'record'), 'writing 75+ words goes straight to recording');
     ok(/front door/.test(await page.textContent('#introCard')) && /studio/.test(await page.textContent('#introCard')), 'record step (inside): head out the door to a studio');
+    await sleep(900); ok(/Where will you record/.test(await page.textContent('#panelCard')) && /\$450/.test(await page.textContent('#panelCard')), 'record step opens the home studio vs studio choice');
+    await page.screenshot({ path: OUT + '/intro-recchoice.png' });
+    await page.click('#panelCard [data-action="ipick"][data-v="studio"]'); await sleep(400);
     await page.evaluate(() => window.__rm.exitInterior()); await sleep(800);
     ok(/Record here/.test(await page.textContent('#introCard')) && /\d+ m/.test(await page.textContent('#introCard')), 'record step (outside): marker and distance to the studio');
     { const d = await page.evaluate(() => { const t = window.__rm.R.city.interactables.filter((i) => i.target === 'studio'), p = window.__rm.R.player.pos; return Math.min(...t.map((i) => Math.hypot(i.x - p.x, i.z - p.z))); });

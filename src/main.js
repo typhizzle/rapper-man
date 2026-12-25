@@ -550,7 +550,7 @@ intro.initIntro({
   device: () => (input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb'),
   inInterior: () => !!R.interior, playerPos: () => (R.player && !R.interior ? R.player.pos : R.player ? R.player.pos : null), camYaw: () => R.cam.yaw,
   cityName: () => R.theme.name, hasGear: () => music.hasGear(),
-  nearest: (kind) => { if (R.interior && kind === 'sleep') { const b = R.interior.points.find((q) => q.kind === 'sleep'); return b ? { x: b.x, z: b.z, inside: true } : null; }
+  nearest: (kind) => { if (R.interior && (kind === 'sleep' || kind === 'homestudio')) { const b = R.interior.points.find((q) => q.kind === kind); return b ? { x: b.x, z: b.z, inside: true } : null; }
     if (R.interior) { const ex = R.interior.points.find((q) => q.kind === 'exit'); return ex ? { x: ex.x, z: ex.z, inside: true } : null; }
     if (!R.city || !R.player) return null; const p = (R.interior ? game.state.player.cityPos : null) || R.player.pos; let best = null, bd = Infinity;
     for (const i of R.city.interactables) { const ok = kind === 'home' ? ((i.target === 'home' || i.target === 'prop') && i.mine) : i.target === kind; if (!ok) continue; const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i; } }
@@ -558,7 +558,9 @@ intro.initIntro({
   openHelp: () => openMenu('guide'),
   work: () => workGuide(),
   busy: () => panelOpen() || miniOpen() || stageOpen() || cargoOpen() || dialogOpen() || drive.driving(),
-  popup: (title, html) => openPanel(`<div class="howto"><h2>${esc(title)}</h2>${html}<div class="row"><button class="gold" data-action="close">Got it</button></div></div>`, () => {}),
+  popup: (title, html, buttons, onPick) => openPanel(`<div class="howto"><h2>${esc(title)}</h2>${html}<div class="row">${buttons ? buttons.map(([k, label, gold]) => `<button class="${gold ? 'gold' : ''}" data-action="ipick" data-v="${k}">${label}</button>`).join('') : '<button class="gold" data-action="close">Got it</button>'}</div></div>`,
+    (act, ds) => { if (act !== 'ipick') return; const msg = onPick ? onPick(ds.v) : ''; closePanel(); if (msg) toast(msg, 6000); }),
+  buyGear: () => { const r = music.buyGear(); if (r.ok && R.interiorKind === 'home') rebuildHome(); saveNow('gear'); return r; },
 });
 // What the player should be doing for their job right now (for the intro card), or null when off the clock.
 function workGuide() {
@@ -594,8 +596,9 @@ life.initLife({ jobHowTo: (id) => jobHowTo(id), travel: travelTo, homeChanged, s
 function atStudio() { return R.interiorKind === 'home' && music.hasGear() ? 'home' : 'phone'; }
 function music_(place, view) {
   bus.emit('uiOpened', 'music');
-  openStudio(place, { view, theme: R.theme, onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') { const p = { x: R.player.pos.x, z: R.player.pos.z }, ry = R.player.rotY; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, ry); } } });
+  openStudio(place, { view, theme: R.theme, onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') rebuildHome(); } });
 }
+function rebuildHome() { const p = { x: R.player.pos.x, z: R.player.pos.z }, ry = R.player.rotY; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, ry); }
 function sleep() {
   const s = game.state, h = cal.hour(cal.totalMinutes());
   if (s.needs.energy > 75 && h > 7 && h < 20) { toast('You\'re not tired yet. Sleep when energy is low or after 8 PM.'); return; }

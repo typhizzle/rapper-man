@@ -4,6 +4,7 @@
 // toward where to go with a gold marker on the minimap and a direction/distance readout.
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
+import { GEAR_PRICE as GEAR } from './music.js';
 
 let ctx = null, card = null, last = '', tick = 0, moved = 0, lastPos = null;
 // On phones the card shrinks to one line; it opens for a few seconds whenever the tip changes, and a tap toggles it.
@@ -23,6 +24,7 @@ export function startIntro(s) { s.intro = { step: 0, v2: true, done: false, skip
 export function freshCareer(s) { return !!s && !s.intro && !s.dead && !(s.career && s.career.established); }
 export function introActive() { const s = game.state; return !!(s && s.intro && !s.intro.done); }
 
+const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const K = {
   use: { kb: 'E', pad: 'A', touch: 'Use' }, map: { kb: 'M', pad: 'View (⧉)', touch: 'Map' }, music: { kb: 'N', pad: 'X', touch: 'Music' },
   phone: { kb: 'P', pad: 'Y', touch: 'Phone' }, menu: { kb: 'Esc', pad: 'Start (☰)', touch: '☰' }, industry: { kb: 'K', pad: 'X → Industry', touch: 'Music → Industry' },
@@ -42,11 +44,18 @@ export const STEPS = [
       if (!x.imported && !x.beatId) return `<b>"${x.title}"</b> needs a beat. In the song screen, tap <b>Get a free beat</b> (free type beats cost nothing). Better beats come from producers in the <b>Beats</b> tab later. Closed it? Press ${key('music')} → <b>Songs</b> → <b>Open</b>.`;
       const w = wordsOf(x); return `Now the lyrics: ${w}/75 words. Tap <b>Write it for me</b> for an AI draft, or type your own bars in the boxes (one line each). You can also import your own MP3 or WAV instead.`; },
     done: (s) => songs(s).some((x) => x.imported || x.recorded || ((x.beatId) && ((x.lyrics && x.lyrics.words >= 75) || wordsOf(x) >= 75))) },
-  { id: 'record', title: 'Record it at a studio',
-    text: () => ctx.hasGear() ? `You've got gear at home. Press ${key('music')}, open your song and tap <b>Record here</b> (3 hours).`
-      : ctx.inInterior() ? `Songs get recorded at a <b>studio</b>. Head out: walk to your front door (follow the gold arrow) and press ${key('use')}. Then follow the gold marker to the studio (the pink <b>R</b> on your map).`
+  { id: 'record', title: 'Record your song',
+    text: () => ctx.hasGear() ? (ctx.inInterior() ? `Your home studio is set up on your desk. Walk to it (follow the gold arrow) and press ${key('use')}, open your song and tap <b>Record here</b>. Home sessions are free and take 3 hours.` : `You have a home studio. Head home (follow the gold marker), go to your desk and press ${key('use')}, then tap <b>Record here</b>. Or use any studio in the city.`)
+      : ctx.inInterior() ? `Two ways to record: buy <b>home studio gear</b> (${money(GEAR)}) in ${key('music')} → <b>Songs</b>, or go to a <b>studio</b> (about $60 a session). For a studio, walk out your front door (follow the gold arrow), then follow the marker to the pink <b>R</b>.`
       : `Follow the gold marker to the recording studio (the pink <b>R</b> on your map, ${key('map')}). Press ${key('use')} at the door, open your song and tap <b>Record here</b>. A session is about $60 and takes 3 hours.`,
-    target: () => ctx.hasGear() ? null : ctx.nearest('studio'), done: (s) => songs(s).some((x) => x.recorded || x.imported) },
+    target: () => ctx.hasGear() ? ctx.nearest(ctx.inInterior() ? 'homestudio' : 'home') : ctx.nearest('studio'),
+    done: (s) => songs(s).some((x) => x.recorded || x.imported),
+    popup: () => ctx.hasGear() ? null : ({ title: 'Where will you record?', html: `<p>Your song is written. Now it needs to be recorded. You have two options:</p>
+      <ul><li><b>Home studio: ${money(GEAR)} once.</b> A mic, an interface and a laptop on your desk. Record any time for free. The sound is rougher than a real studio.</li>
+      <li><b>City studio: about $60 a session.</b> Cleaner, better-sounding mixes, but you pay every time and have to go there. Pro studios cost more and sound best.</li></ul>
+      <p>You have <b>${money(game.state.finances.cash)}</b>. Most artists start at home and book a studio for the songs that matter.</p>`,
+      buttons: [['gear', `Buy home studio (${money(GEAR)})`, true], ['studio', 'Go to a studio']],
+      pick: (v) => { if (v !== 'gear') return 'Follow the gold marker to the studio (pink R on your map).'; const r = ctx.buyGear(); return r.ok ? 'Home studio set up on your desk. Walk to it and press Use to record.' : r.msg; } }) },
   { id: 'release', title: 'Drop it', text: () => `Your song is recorded. In <b>Music</b> (${key('music')}) go to the <b>Release</b> tab: leave the type on <b>Single</b>, tick your song, and tap <b>Release now</b>. Promotion is optional: a small budget helps more people hear it.`,
     done: (s) => songs(s).some((x) => x.releaseId) },
   { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} for your phone and open <b>Clout</b>. Type anything in the box on the <b>Feed</b> tab and tap <b>Post</b>. (Pick <b>Release announcement</b> and your single for a bigger push.) People will start messaging you in the <b>Messages</b> tab.`,
@@ -155,7 +164,7 @@ export function updateIntro(dt) {
     }
     // Some steps open with a popup the first time you reach them.
     const cur = STEPS[s.intro.step];
-    if (cur && cur.popup && !(s.intro.popped || {})[cur.id] && ctx.popup && !ctx.busy()) { (s.intro.popped ||= {})[cur.id] = true; const P = cur.popup(); ctx.popup(P.title, P.html); }
+    if (cur && cur.popup && !(s.intro.popped || {})[cur.id] && ctx.popup && !ctx.busy()) { (s.intro.popped ||= {})[cur.id] = true; const P = cur.popup(); if (P) ctx.popup(P.title, P.html, P.buttons, P.pick); }
     if (s.intro.step >= STEPS.length) { s.intro.done = true; s.intro.finished = true; }
   }
   render(false);
