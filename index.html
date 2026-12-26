@@ -361,6 +361,7 @@ body.touch #combathud{bottom:34px;top:auto;left:10px;min-width:150px}
 
 /* phones: keep prompts clear of the touch buttons */
 body.touch #prompt{left:12px;transform:none;bottom:40px;max-width:calc(100% - 160px)}
+body.touch.armedHud #prompt{bottom:calc(34px + var(--chH,96px) + 8px)}
 body.touch #drivehud{top:auto;bottom:auto;top:104px;left:auto;right:10px;transform:scale(.8);transform-origin:top right}
 /* phones held sideways (short screens) */
 @media (orientation:landscape) and (max-height:520px){

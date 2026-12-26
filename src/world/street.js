@@ -502,6 +502,7 @@ export function update(dt, frozen) {
 function hud(dt) {
   const c = cb.ensureCombat(), mx = cb.maxHp(), show = c.drawn || c.hp < mx - 0.5 || crime.wanted() > 0 || c.armor > 0 || S.downed;
   $('combathud').classList.toggle('hidden', !show);
+  document.body.classList.toggle('armedHud', !!show); if (show) document.body.style.setProperty('--chH', $('combathud').offsetHeight + 'px');
   if (show) {
     $('chHp').style.width = `${Math.max(0, c.hp / mx * 100)}%`; $('chArm').style.width = `${c.armor}%`; $('chArmWrap').style.display = c.armor > 0 ? '' : 'none';
     const W = cb.weapon(); $('chWep').innerHTML = c.drawn ? `${W.name}${W.mag ? ` <small>${cb.inMag()} / ${cb.reserve()}</small>` : ''}` : '<small>Holstered (G)</small>';

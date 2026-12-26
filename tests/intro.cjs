@@ -34,7 +34,7 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     ok(/needs a beat/.test(await page.textContent('#introCard')), 'write step: then says to get a beat');
     await page.click('#panelCard [data-action="freebeat"]'); await sleep(500);
     ok(await page.evaluate(() => !!window.__rm.game.state.music.songs[0].beatId), 'Get a free beat puts a beat on the song');
-    ok(/\/75 words/.test(await page.textContent('#introCard')), 'write step: then counts the words');
+    ok(/of 75 words/.test(await page.textContent('#introCard')), 'write step: then counts the words');
     await page.screenshot({ path: OUT + '/intro-pc-write.png' });
     await page.evaluate(() => { const x = window.__rm.game.state.music.songs[0]; x.title = 'First One'; x.sections[0].bars = Array(16).fill('I came up from the bottom with a dream and a plan tonight'); window.__rm.closePanel(); });
     ok(await waitStep(page, 'record'), 'writing 75+ words goes straight to recording');

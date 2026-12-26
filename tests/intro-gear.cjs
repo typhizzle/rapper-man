@@ -16,12 +16,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const r = await page.evaluate(() => ({ gear: window.__rm.music.hasGear(), cash: window.__rm.game.state.finances.cash, card: document.getElementById('introCard').textContent, desk: window.__rm.R.interior.points.find((q) => q.kind === 'homestudio').label }));
   ok(r.gear && cash0 - r.cash === 450, `bought gear for $450 (${cash0} → ${r.cash})`);
   ok(/Home recording setup/.test(r.desk), 'gear is on the desk');
-  ok(/home studio is set up on your desk/.test(r.card) && /\d+ m|here/.test(r.card), 'tip points at the desk');
+  ok(/home studio is on your desk/.test(r.card) && /\d+ m|here/.test(r.card), 'tip points at the desk');
   await page.screenshot({ path: '/tmp/claude-0/s/276319733315/scratchpad/intro-gear.png' });
   await page.evaluate(() => { const d = window.__rm.R.interior.points.find((q) => q.kind === 'homestudio'); window.__rm.R.player.place(d.x, 0, d.z, 0); }); await sleep(400);
   await page.keyboard.press('KeyE'); await sleep(600);
   const x = await page.evaluate(() => window.__rm.game.state.music.songs[0].id);
-  await page.evaluate((id) => document.querySelector(`#panelCard [data-action="open"][data-id="${id}"]`).click(), x); await sleep(400);
+  ok(!(await page.$(`#panelCard [data-action="open"][data-id="${x}"]`)) && !!(await page.$('#panelCard [data-action="record"]')), 'the desk opens your song straight to recording');
   if (await page.$('#panelCard [data-action="freebeat"]')) { await page.click('#panelCard [data-action="freebeat"]'); await sleep(400); }
   console.log('   why:', await page.evaluate(() => (document.querySelector('#panelCard [data-action="record"] + .muted') || {}).textContent));
   const recBtn = await page.$('#panelCard [data-action="record"]'); ok(!!recBtn && !(await recBtn.isDisabled()), 'Record here works at the home desk');
