@@ -36,7 +36,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('in the car', await ev(() => window.__rm.drive.driving()) && await ev(() => !document.getElementById('drivehud').classList.contains('hidden')));
   // drive forward for 3s with W
   const start = await ev(() => ({ ...window.__rm.game.state.garage.cars[0].pos, fuel: window.__rm.game.state.garage.cars[0].fuel }));
-  await page.keyboard.down('KeyW'); await sleep(3000);
+  await page.keyboard.down('KeyW'); await page.waitForFunction(([x, z]) => { const p = window.__rm.game.state.garage.cars[0].pos; return Math.hypot(p.x - x, p.z - z) > 4; }, [start.x, start.z], { timeout: 12000 }).catch(() => {});   // frame rate varies on the test machine
   const mph = await ev(() => Number(document.getElementById('dhSpeed').textContent));
   await page.keyboard.down('KeyA'); await sleep(700); await page.keyboard.up('KeyA');
   await page.keyboard.up('KeyW');
