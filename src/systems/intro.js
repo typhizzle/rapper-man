@@ -19,7 +19,7 @@ export function initIntro(c) {
   bus.on('newDay', () => { const s = game.state; if (s && s.intro && !s.intro.done) { s.intro.seen ||= {}; if (STEPS[s.intro.step] && STEPS[s.intro.step].id === 'sleep') s.intro.seen.newDay = true; } });   // only a day ended on the last step counts
 }
 
-export function startIntro(s) { s.intro = { step: 0, v2: true, done: false, skipped: false, seen: {} }; }
+export function startIntro(s) { s.intro = { step: 0, at: STEPS[0].id, v2: true, done: false, skipped: false, seen: {} }; }
 // Any save that has never had the intro (made before it existed) gets it once. Steps already done tick off on their own.
 export function freshCareer(s) { return !!s && !s.intro && !s.dead && !(s.career && s.career.established); }
 export function introActive() { const s = game.state; return !!(s && s.intro && !s.intro.done); }
@@ -79,7 +79,7 @@ export const STEPS = [
       <li>Apply at a blue <b>J</b>. Your <b>first shift is the next workday</b>, so the rest of today is yours.</li>
       <li>Your schedule is in the <b>Work</b> app on your phone. You get a reminder an hour before each shift.</li>
       <li>Miss 3 shifts in a row and you're fired.</li></ul><p>The gold beam marks the nearest job.</p>` }) },
-  { id: 'show', title: 'Book a show', text: () => `Time for a stage. Walk to the gold beam (the <b>★</b> on your map) and ${use()}. Next to <b>Open mic night</b>, ${tapB('Book')}. Come back that night (after 8 PM) and ${use()} again to perform.`,
+  { id: 'show', title: 'Book a show', text: () => `Time for a stage. Walk to the gold beam (the <b>★</b> on your map) and ${use()}. Next to <b>Open mic night</b>, ${tapB('Book')}. The date is on the listing: come back to this stage that night after 8 PM and ${use()} to perform. You'll find it under <b>Upcoming</b> too.`,
     target: () => ctx.nearest('stage'), done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)) },
   { id: 'sleep', title: 'End the day', text: () => ctx.inInterior() ? `Walk to the gold ring at your bed and ${use()} (<b>Sleep until morning</b>). Your song's first numbers come in overnight.` : `Your song's first numbers come in overnight. Follow the gold beam home, ${use()} at the door, then go to your bed and ${use()} to sleep.`,
     target: () => ctx.inInterior() ? ctx.nearest('sleep') || ctx.nearest('home') : ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
@@ -165,13 +165,18 @@ export function updateIntro(dt) {
   if (!s.intro.done) {
     // The steps were reordered (music first): older saves re-check from the top, and finished steps tick off on their own.
     if (!s.intro.v2) { s.intro.v2 = true; s.intro.step = 0; }
+    // Your place is remembered by the step's name, not its number, so reordering steps can never skip one.
+    // Saves without a name yet restart from the top; finished steps check themselves off quietly.
+    let quiet = false;
+    if (!s.intro.at) { s.intro.step = 0; quiet = true; }
+    else if (!STEPS[s.intro.step] || STEPS[s.intro.step].id !== s.intro.at) { s.intro.step = Math.max(0, STEPS.findIndex((x) => x.id === s.intro.at)); quiet = true; }
     let guard = 0;
     while (s.intro.step < STEPS.length && STEPS[s.intro.step].done(s) && guard++ < STEPS.length) {
       s.intro.step++; moved = 0;
-      bus.emit('toast', s.intro.step < STEPS.length ? `✔ ${STEPS[s.intro.step - 1].title}` : '✔ Intro complete');
+      if (!quiet) bus.emit('toast', s.intro.step < STEPS.length ? `✔ ${STEPS[s.intro.step - 1].title}` : '✔ Intro complete');
     }
     // Some steps open with a popup the first time you reach them.
-    const cur = STEPS[s.intro.step];
+    const cur = STEPS[s.intro.step]; if (cur) s.intro.at = cur.id;
     if (cur && cur.popup && !(s.intro.popped || {})[cur.id] && ctx.popup && !ctx.busy()) { (s.intro.popped ||= {})[cur.id] = true; const P = cur.popup(); if (P) ctx.popup(P.title, P.html, P.buttons, P.pick); }
     if (s.intro.step >= STEPS.length) { s.intro.done = true; s.intro.finished = true; }
   }

@@ -113,6 +113,7 @@ body.onstage #introCard,body.onstage #introPtr,body.onstage #wayPtr,body.onstage
 #wayChip{position:absolute;right:14px;bottom:192px;z-index:6;background:rgba(26,10,14,.9);color:#ff8ae0;border:1.5px solid #ff5ad1;border-radius:10px;padding:2px 8px;font-size:12px;font-weight:700;pointer-events:none;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .markbar .mk{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 10px}
 .markbar .mk i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;color:#fff;font-style:normal;font-size:11px;font-weight:800}
+#wayChip{display:flex;align-items:center;gap:6px}#wayChip svg{flex:none}#wayPtr.hidden,#wayChip.hidden{display:none}
 #bigmap{cursor:crosshair}
 #introPtr span{display:block;color:var(--gold);font-size:34px;line-height:1;animation:iPtr 1s ease-in-out infinite}
 #introPtr b{background:rgba(26,10,14,.9);color:var(--gold);border:1px solid var(--gold);border-radius:8px;padding:0 6px;font-size:12px}
@@ -422,7 +423,7 @@ body.touch #drivehud{top:auto;bottom:auto;top:104px;left:auto;right:10px;transfo
   <div id="prompt" class="hidden"></div>
   <div id="shiftBanner" class="hidden"></div>
   <div id="introPtr" class="hidden"><span>➤</span><b></b></div>
-  <div id="wayPtr" class="hidden"><span>➤</span><b></b></div><div id="wayChip" class="hidden"></div>
+  <div id="wayPtr" class="hidden"><span>➤</span><b></b></div><div id="wayChip" class="hidden"><svg viewBox="0 0 12 12" width="18" height="18"><path d="M6 0 L11 11 L6 8 L1 11 Z" fill="currentColor"/></svg><span></span></div>
   <div id="toasts"></div>
   <div id="savestat"></div>
   <div id="task" class="hidden"></div>

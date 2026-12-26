@@ -7,7 +7,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'Gear'); await page.evaluate(() => document.getElementById('cDone').click()); await page.waitForSelector('#hud:not(.hidden)'); await sleep(1200);
   await page.evaluate(() => document.querySelectorAll('#panelCard [data-action="close"]').forEach((e) => e.click())); await sleep(300);
-  await page.evaluate(async () => { const P = await import('/src/music/producers.js'); const s = window.__rm.game.state; s.intro.step = 1; const fb = P.freeBeats(0, 'trap')[0]; window.__rm.music.ownBeat(fb); const m = window.__rm.music, x = m.newSong('Home One', 'trap'); x.beatId = fb.id; x.sections[0].bars = Array(16).fill('I came up from the bottom with a dream and a plan tonight'); });
+  await page.evaluate(async () => { const P = await import('/src/music/producers.js'); const s = window.__rm.game.state; s.intro.step = 1; s.intro.at = 'write'; const fb = P.freeBeats(0, 'trap')[0]; window.__rm.music.ownBeat(fb); const m = window.__rm.music, x = m.newSong('Home One', 'trap'); x.beatId = fb.id; x.sections[0].bars = Array(16).fill('I came up from the bottom with a dream and a plan tonight'); });
   await sleep(1500);
   ok(/Where will you record/.test(await page.textContent('#panelCard').catch(() => '')), 'choice popup shows');
   const cash0 = await page.evaluate(() => window.__rm.game.state.finances.cash);

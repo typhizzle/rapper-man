@@ -101,7 +101,7 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await page.evaluate(() => document.querySelector('#panelCard [data-action="close"]').click()); await sleep(400);
     ok(/left/.test(await page.textContent('#introCard')), name + ': touch hint shown');
     await page.evaluate(() => window.__rm.exitInterior()); await sleep(600);
-    await page.evaluate(() => { window.__rm.game.state.intro.step = 4; }); await sleep(700);
+    await page.evaluate(() => { window.__rm.game.state.intro.step = 4; window.__rm.game.state.intro.at = 'post'; }); await sleep(700);
     console.log(`  ${name} card: ` + await overlaps(page));
     await page.screenshot({ path: `${OUT}/intro-${name}.png` });
     await page.evaluate(() => document.querySelector('#introCard [data-i="skip"]').click()); await sleep(200);
