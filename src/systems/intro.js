@@ -27,7 +27,7 @@ export function introActive() { const s = game.state; return !!(s && s.intro && 
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const K = {
   use: { kb: 'E', pad: 'A', touch: 'Use' }, map: { kb: 'M', pad: 'View (⧉)', touch: 'Map' }, music: { kb: 'N', pad: 'X', touch: 'Music' },
-  phone: { kb: 'P', pad: 'Y', touch: 'Phone' }, menu: { kb: 'Esc', pad: 'Start (☰)', touch: '☰' }, industry: { kb: 'K', pad: 'X → Industry', touch: 'Music → Industry' },
+  phone: { kb: 'P', pad: 'Y', touch: 'Phone' }, menu: { kb: 'Esc', pad: 'Start (☰)', touch: 'Menu' }, industry: { kb: 'K', pad: 'Y → Industry', touch: 'Phone → Industry' },
 };
 const key = (k) => `<kbd>${K[k][ctx.device()]}</kbd>`;
 const songs = (s) => (s.music && s.music.songs) || [];
@@ -35,47 +35,55 @@ const lastSong = (s) => songs(s).filter((x) => !x.releaseId).slice(-1)[0] || son
 const wordsOf = (x) => (x.sections || []).reduce((n, sec) => n + (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length, 0);
 const dayIdx = () => Math.floor(game.state.calendar.minutes / 1440);
 
+// Device-aware phrasing: "Tap Music" on a phone, "Press N" on a keyboard, "Press X" on a controller.
+const touch = () => ctx.device() === 'touch';
+const open = (k) => touch() ? `tap ${key(k)}` : `press ${key(k)}`;
+const Open = (k) => { const t = open(k); return t[0].toUpperCase() + t.slice(1); };
+const use = () => touch() ? `tap ${key('use')}` : `press ${key('use')}`;
+const tapB = (label) => `${touch() ? 'tap' : 'click'} <b>${label}</b>`;
+const TapB = (label) => `${touch() ? 'Tap' : 'Click'} <b>${label}</b>`;
+
 export const STEPS = [
   { id: 'move', title: 'Get moving',
-    text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Drag on the <b>left</b> side of the screen to walk and on the <b>right</b> side to look around.' })[ctx.device()],
-    done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) },
+    text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Put your thumb on the <b>left half</b> of the screen and drag to walk. Drag on the <b>right half</b> to turn and look around.' })[ctx.device()],
+    done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) || !!(s.intro.seen && (s.intro.seen.music || s.intro.seen.phone)) || songs(s).length > 0 },
   { id: 'write', title: 'Write your first song', text: (s) => { const x = s && lastSong(s);
-      if (!x) return `You're a rapper, so let's make music. Press ${key('music')} to open <b>Music</b>, then tap <b>New song</b>.`;
-      if (!x.imported && !x.beatId) return `<b>"${x.title}"</b> needs a beat. In the song screen, tap <b>Get a free beat</b> (free type beats cost nothing). Better beats come from producers in the <b>Beats</b> tab later. Closed it? Press ${key('music')} → <b>Songs</b> → <b>Open</b>.`;
-      const w = wordsOf(x); return `Now the lyrics: ${w}/75 words. Tap <b>Write it for me</b> for an AI draft, or type your own bars in the boxes (one line each). You can also import your own MP3 or WAV instead.`; },
+      if (!x) return `You're a rapper, so let's make a song. ${Open('music')} to open the Music screen, then ${tapB('New song')}.`;
+      if (!x.imported && !x.beatId) return `Every song needs a beat. On the song screen, ${tapB('Get a free beat')}. It's free and fits your genre. (Lost the screen? ${Open('music')}, then ${tapB('Open')} next to your song.)`;
+      const w = wordsOf(x); return `Now write the lyrics: <b>${w} of 75 words</b> so far. Type a line in each <b>Bar</b> box, or ${tapB('Write it for me')} if you see it to get an AI draft you can edit.`; },
     done: (s) => songs(s).some((x) => x.imported || x.recorded || ((x.beatId) && ((x.lyrics && x.lyrics.words >= 75) || wordsOf(x) >= 75))) },
   { id: 'record', title: 'Record your song',
-    text: () => ctx.hasGear() ? (ctx.inInterior() ? `Your home studio is set up on your desk. Walk to it (follow the gold arrow) and press ${key('use')}, open your song and tap <b>Record here</b>. Home sessions are free and take 3 hours.` : `You have a home studio. Head home (follow the gold marker), go to your desk and press ${key('use')}, then tap <b>Record here</b>. Or use any studio in the city.`)
-      : ctx.inInterior() ? `Two ways to record: buy <b>home studio gear</b> (${money(GEAR)}) in ${key('music')} → <b>Songs</b>, or go to a <b>studio</b> (about $60 a session). For a studio, walk out your front door (follow the gold arrow), then follow the marker to the pink <b>R</b>.`
-      : `Follow the gold marker to the recording studio (the pink <b>R</b> on your map, ${key('map')}). Press ${key('use')} at the door, open your song and tap <b>Record here</b>. A session is about $60 and takes 3 hours.`,
+    text: () => ctx.hasGear() ? (ctx.inInterior() ? `Your home studio is on your desk. Walk to the gold ring and ${use()}. Your song opens. ${TapB('Record here')}. It's free and takes 3 hours.` : `Head home (follow the gold marker), walk to your desk and ${use()}, then ${tapB('Record here')}.`)
+      : ctx.inInterior() ? `To record at a studio, leave your apartment first: walk to the gold ring by your front door and ${use()}. (Or buy home studio gear for ${money(GEAR)}: ${open('music')} while you're home and ${tapB('Buy recording gear')}.)`
+      : `Walk to the gold beam: that's the recording studio (pink <b>R</b> on your map). At the door, ${use()}. Your song opens. ${TapB('Record here')}. It costs about $60 and takes 3 hours.`,
     target: () => ctx.hasGear() ? ctx.nearest(ctx.inInterior() ? 'homestudio' : 'home') : ctx.nearest('studio'),
     done: (s) => songs(s).some((x) => x.recorded || x.imported),
-    popup: () => ctx.hasGear() ? null : ({ title: 'Where will you record?', html: `<p>Your song is written. Now it needs to be recorded. You have two options:</p>
-      <ul><li><b>Home studio: ${money(GEAR)} once.</b> A mic, an interface and a laptop on your desk. Record any time for free. The sound is rougher than a real studio.</li>
-      <li><b>City studio: about $60 a session.</b> Cleaner, better-sounding mixes, but you pay every time and have to go there. Pro studios cost more and sound best.</li></ul>
-      <p>You have <b>${money(game.state.finances.cash)}</b>. Most artists start at home and book a studio for the songs that matter.</p>`,
+    popup: () => ctx.hasGear() ? null : ({ title: 'Where will you record?', html: `<p>Your song is written. Next you record it. There are two ways:</p>
+      <ul><li><b>Home studio: ${money(GEAR)}, one time.</b> A mic, an interface and a laptop on your desk. Record whenever you want for free. It sounds a little rougher.</li>
+      <li><b>City studio: about $60 each time.</b> It sounds cleaner, but you pay every session and have to walk or drive there.</li></ul>
+      <p>You have <b>${money(game.state.finances.cash)}</b>. Lots of artists start at home and pay for a studio on the songs that matter.</p>`,
       buttons: [['gear', `Buy home studio (${money(GEAR)})`, true], ['studio', 'Go to a studio']],
-      pick: (v) => { if (v !== 'gear') return 'Follow the gold marker to the studio (pink R on your map).'; const r = ctx.buyGear(); return r.ok ? 'Home studio set up on your desk. Walk to it and press Use to record.' : r.msg; } }) },
-  { id: 'release', title: 'Drop it', text: () => `Your song is recorded. In <b>Music</b> (${key('music')}) go to the <b>Release</b> tab: leave the type on <b>Single</b>, tick your song, and tap <b>Release now</b>. Promotion is optional: a small budget helps more people hear it.`,
+      pick: (v) => { if (v !== 'gear') return 'Walk out your front door, then follow the gold beam to the studio.'; const r = ctx.buyGear(); return r.ok ? 'Home studio set up on your desk. Walk to the gold ring to record.' : r.msg; } }) },
+  { id: 'release', title: 'Drop it', text: () => `Your song is recorded. Now put it out: ${open('music')}, then ${tapB('Release')} (a tab at the top). Leave the type on <b>Single</b>, tick the box next to your song, give it a title, and ${tapB('Release now')}. Promotion is optional.`,
     done: (s) => songs(s).some((x) => x.releaseId) },
-  { id: 'post', title: 'Tell the world', text: () => `Press ${key('phone')} for your phone and open <b>Clout</b>. Type anything in the box on the <b>Feed</b> tab and tap <b>Post</b>. (Pick <b>Release announcement</b> and your single for a bigger push.) People will start messaging you in the <b>Messages</b> tab.`,
+  { id: 'post', title: 'Tell the world', text: () => `Let people know it's out. ${Open('phone')}, then ${tapB('Clout')} (that's social media). Type anything in the big box and ${tapB('Post')}. Fans will start messaging you under <b>Messages</b>.`,
     done: (s) => !!(s.social && s.social.posts && s.social.posts.length) },
-  { id: 'map', title: 'Check your map', text: () => `Press ${key('map')} to open the city map. <b>H</b> is home, pink <b>R</b>s are studios, blue <b>J</b>s are jobs, the gold <b>★</b> is the show stage, purple <b>♪</b>s are clubs, and green <b>B</b> is rap battles. You can also take a taxi from there.`,
+  { id: 'map', title: 'Check your map', text: () => `${Open('map')} to see the whole city. The letters show where things are: <b>R</b> studios, <b>J</b> jobs, <b>★</b> show stage, <b>♪</b> clubs, <b>H</b> home. The key is under the map. ${touch() ? 'Tap' : 'Click'} anywhere on it to drop your own pink <b>◆ marker</b> and follow the beam there.`,
     done: (s) => !!s.intro.seen.map },
-  { id: 'rank', title: 'See where you stand', text: () => `Open Industry (${key('industry')}) to see the charts and your world rank among 12.56 million artists. Everyone else's careers keep moving too.`,
+  { id: 'rank', title: 'See where you stand', text: () => ({ kb: `Press <kbd>K</kbd> to open <b>Industry</b>.`, pad: `Press <kbd>Y</kbd> for your phone, then pick the <b>📊 Industry</b> app.`, touch: `Tap <kbd>Phone</kbd>, then the <b>📊 Industry</b> app. (There's also an <b>Industry</b> button at the top of the Music screen.)` })[ctx.device()] + ` It shows the charts and your rank among 12.56 million artists worldwide. Everyone else keeps making music too, so it changes every day.`,
     done: (s) => !!s.intro.seen.industry },
-  { id: 'job', title: 'Get a day job', text: () => `Music won't pay the bills at first, and rent comes out every Monday. Follow the gold marker to a blue <b>J</b> and press ${key('use')} to apply. Each job has set shift times: be there when your shift starts and clock in.`,
+  { id: 'job', title: 'Get a day job', text: () => `Music won't pay rent yet. Walk to the gold beam (a blue <b>J</b> on your map) and ${use()} at the door, then ${tapB('Apply')}. Your first shift is the next workday.`,
     target: () => ctx.nearest('work'), done: (s) => !!s.job,
-    popup: () => ({ title: 'Time to get a day job', html: `<p>Your music is out there, but it won't pay the bills yet. <b>Rent comes out every Monday</b>, and food costs money too.</p>
-      <ul><li>Jobs work <b>Monday to Friday</b> with weekends off: restaurant 11 AM–4 PM, retail 9 AM–3 PM, delivery 10 AM–2 PM.</li>
-      <li>Apply at a blue <b>J</b> on the map. Your <b>first shift is the next workday</b>, so you can keep making music today.</li>
-      <li>Your schedule is in the <b>Work</b> app on your phone, and you'll get a reminder an hour before each shift.</li>
-      <li>Miss 3 shifts in a row and you're fired.</li></ul><p>Follow the gold marker to the nearest job.</p>` }) },
-  { id: 'show', title: 'Book a show', text: () => `Follow the gold marker to the <b>★</b> stage and press ${key('use')}. Book an open mic, then come back that night and perform it live in the rhythm game.`,
+    popup: () => ({ title: 'Time to get a day job', html: `<p>Your song is out, but it won't pay the bills yet. <b>Rent comes out every Monday</b>, and food costs money too.</p>
+      <ul><li>Jobs are <b>Monday to Friday</b> with weekends off: restaurant 11 AM–4 PM, retail 9 AM–3 PM, delivery 10 AM–2 PM.</li>
+      <li>Apply at a blue <b>J</b>. Your <b>first shift is the next workday</b>, so the rest of today is yours.</li>
+      <li>Your schedule is in the <b>Work</b> app on your phone. You get a reminder an hour before each shift.</li>
+      <li>Miss 3 shifts in a row and you're fired.</li></ul><p>The gold beam marks the nearest job.</p>` }) },
+  { id: 'show', title: 'Book a show', text: () => `Time for a stage. Walk to the gold beam (the <b>★</b> on your map) and ${use()}. Next to <b>Open mic night</b>, ${tapB('Book')}. Come back that night (after 8 PM) and ${use()} again to perform.`,
     target: () => ctx.nearest('stage'), done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)) },
-  { id: 'sleep', title: 'End the day', text: () => `Your song's first numbers come in overnight. Follow the gold marker home and press ${key('use')} at your bed (<b>Sleep until morning</b>). The game saves on its own.`,
+  { id: 'sleep', title: 'End the day', text: () => ctx.inInterior() ? `Walk to the gold ring at your bed and ${use()} (<b>Sleep until morning</b>). Your song's first numbers come in overnight.` : `Your song's first numbers come in overnight. Follow the gold beam home, ${use()} at the door, then go to your bed and ${use()} to sleep.`,
     target: () => ctx.inInterior() ? ctx.nearest('sleep') || ctx.nearest('home') : ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
-  { id: 'results', title: 'See how it did', text: (s) => songs(s).some((x) => x.stats && x.stats.day < dayIdx()) ? `Your first numbers are in. Open ${key('music')} → <b>Release</b> → <b>Stats</b> on your single to see plays, likes and new fans. Your first song always gets a few hundred curious listeners; after that it's up to quality, promotion and timing.` : `Plays and likes are counted at midnight, so check back tomorrow: open ${key('music')} → <b>Release</b> → <b>Stats</b>.`,
+  { id: 'results', title: 'See how it did', text: (s) => songs(s).some((x) => x.stats && x.stats.day < dayIdx()) ? `Your first numbers are in! ${Open('music')}, ${tapB('Release')}, then ${tapB('Stats')} next to your single to see plays, likes and new fans. Your first song always gets a few hundred curious listeners. After that it's up to how good it is, promotion and timing.` : `Plays and likes are counted at midnight, so check back tomorrow: ${open('music')}, then ${tapB('Release')} → ${tapB('Stats')}.`,
     done: (s) => !!s.intro.seen.results },
 ];
 

@@ -28,11 +28,14 @@ let caps = { writer: null, vocal: null };
 
 // place: 'home' | 'block' | 'pro' | 'phone'
 export function openStudio(place, ctx) {
-  ui = { ...ui, place, theme: ctx.theme, onChange: ctx.onChange || null, view: ctx.view || (ui.view === 'edit' && music.song(ui.songId) ? 'edit' : 'songs') };
+  ui = { ...ui, place, theme: ctx.theme, onChange: ctx.onChange || null, industry: ctx.industry || null, view: ctx.view || (ui.view === 'edit' && music.song(ui.songId) ? 'edit' : 'songs') };
+  if (ctx.songId && music.song(ctx.songId)) { ui.songId = ctx.songId; ui.view = 'edit'; }
   music.ensureMusic(); beef.ensureBeef();
   writerAvailable().then((v) => { caps.writer = v; if (ui.view === 'edit' || ui.view === 'listen') render(); });
   vocalAvailable().then((v) => { caps.vocal = v; if (ui.view === 'edit' || ui.view === 'listen') render(); });
   render();
+  // Opened at a studio or your desk to record: jump to the Record button so you don't have to hunt for it.
+  if (ctx.songId && recordHere()) { const jump = () => { const b = document.querySelector('#panelCard [data-action="record"]'), body = document.querySelector('#panelCard .st-body'); if (!b || !body) return; const br = b.getBoundingClientRect(), r = body.getBoundingClientRect(); body.scrollTop += (br.top - r.top) - (body.clientHeight - br.height) / 2; b.classList.add('pulse'); }; jump(); [200, 500, 1000].forEach((t) => setTimeout(jump, t)); }
 }
 const placeName = () => ({ home: 'Home setup', block: ui.theme.studios.block, pro: ui.theme.studios.pro, phone: 'On your phone' }[ui.place] || 'On your phone');
 const recordHere = () => (ui.place === 'phone' ? null : ui.place === 'home' ? (music.hasGear() ? 'home' : null) : ui.place);
@@ -42,7 +45,7 @@ function shell(body) {
   const s = game.state, c = s.career;
   const active = ['edit', 'write'].includes(ui.view) ? 'songs' : ui.view === 'producer' ? 'beats' : ui.view === 'reldetail' ? 'release' : ui.view === 'listen' ? 'beef' : ui.view === 'simresult' ? 'sim' : ui.view;
   return `<div class="studio">
-    <div class="st-head"><div><h2>Music</h2><small>${esc(placeName())} · ${formatDate()} · ${money(s.finances.cash)} · ${fmt(c.fans)} fans · ${fmt(c.monthlyListeners)} monthly listeners</small></div><button class="ghost" data-action="close">Close</button></div>
+    <div class="st-head"><div><h2>Music</h2><small>${esc(placeName())} · ${formatDate()} · ${money(s.finances.cash)} · ${fmt(c.fans)} fans · ${fmt(c.monthlyListeners)} monthly listeners</small></div><div class="row tight" style="margin:0"><button data-action="industry">📊 Industry</button><button class="ghost" data-action="close">Close</button></div></div>
     <div class="st-tabs">${TABS.map(([k, n]) => `<button data-action="tab" data-v="${k}" class="${active === k ? 'on' : ''}">${n}${k === 'beef' && beef.ensureBeef().beefs.some((b) => b.status === 'active') ? ' •' : ''}</button>`).join('')}</div>
     ${ui.busy ? `<p class="st-busy">${esc(ui.busy)}</p>` : ''}
     <div class="st-body">${body}</div></div>`;
@@ -276,6 +279,7 @@ async function onAction(act, ds) {
     case 'topic': ui.topic = ds.k; return render();
     case 'dowrite': return doWrite(x);
     case 'producer': return go('producer', { producerId: ds.id });
+    case 'industry': if (ui.industry) { stopAll(); closePanel(); ui.industry(); } return;
     case 'freebeat': {   // one tap: a free type beat in the song's genre, put straight on the song
       const x = music.song(ui.songId); if (!x) return;
       const m = music.ensureMusic(), week = Math.floor(dayIndex() / 7), have = new Set(m.beats.map((b) => b.id));

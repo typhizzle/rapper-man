@@ -369,7 +369,7 @@ function interact(f) {
     if (it.kind === 'door' && it.target === 'store') return enterInterior('store:' + it.storeId);
     if (it.kind === 'taxi') return openMap(true);
     if (it.kind === 'door' && it.target === 'work') return openJob(it.job);
-    if (it.kind === 'door' && it.target === 'studio') return music_(it.studio);
+    if (it.kind === 'door' && it.target === 'studio') return music_(it.studio, null, latestUnrecorded());
     if (it.kind === 'door' && it.target === 'venue') return enterVenue(it.venue);
     if (it.kind === 'door' && it.target === 'realty') return life.openRealtor();
     if (it.kind === 'door' && it.target === 'dealer') return openDealer(it.dealer);
@@ -395,7 +395,7 @@ function interact(f) {
     if (k === 'wardrobe') return startCreator(true);
     if (k === 'fridge') return openInventory();
     if (k === 'shop') return openShop();
-    if (k === 'homestudio') return music_('home');
+    if (k === 'homestudio') return music_('home', null, music.hasGear() ? latestUnrecorded() : null);
     if (k === 'dance') { R.dancing = 10; toast('You hit the dance floor.'); return; }
     if (k === 'relax') { restore('energy', 8); cal.advance(45); toast('You take it easy for a bit. +energy'); return; }
     if (['bar', 'dj', 'vip', 'rain', 'table'].includes(k)) return life.openVenuePoint(k);
@@ -500,8 +500,8 @@ function sleepHere() {
 }
 stage.initStage({ save: () => saveNow('stage') });
 // Intro waypoint: a gold beacon over the place to go, plus an arrow on the screen edge when it's off-screen.
-const beacon = (() => {
-  const g = new THREE.Group(), gold = 0xffd23f;
+function makeBeacon(gold) {
+  const g = new THREE.Group();
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: gold, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
   beam.position.y = 20; beam.renderOrder = 5; g.add(beam);
   const arrow = new THREE.Group();
@@ -512,8 +512,40 @@ const beacon = (() => {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
   g.visible = false; scene.add(g);
   return { g, beam, arrow, ring, t: 0 };
-})();
+}
 const _bv = new THREE.Vector3();
+const beacon = makeBeacon(0xffd23f);
+// Your own map marker (GTA / Fortnite style): tap the map to drop it, follow the pink beam, it clears when you get there.
+const WAY_COLOR = '#ff5ad1';
+const wayBeacon = makeBeacon(0xff5ad1);
+// the pink beam shows through buildings so you can always spot where your marker is
+wayBeacon.beam.material.depthTest = false; wayBeacon.beam.material.opacity = 0.38; wayBeacon.beam.renderOrder = 6;
+const waypoint = () => { const w = game.state && game.state.waypoint; return w && w.cityId === game.state.cityId ? w : null; };
+function setWaypoint(x, z, name) { game.state.waypoint = { x, z, cityId: game.state.cityId, name: name || '' }; saveNow('marker'); }
+function clearWaypoint() { if (game.state) game.state.waypoint = null; saveNow('marker'); }
+function updateWaypoint(dt) {
+  const w = waypoint(), ptr = document.getElementById('wayPtr'), chip = document.getElementById('wayChip');
+  const hide = () => { wayBeacon.g.visible = false; ptr && ptr.classList.add('hidden'); chip && chip.classList.add('hidden'); };
+  if (!w || !R.player || R.mode !== 'play') return hide();
+  const d = Math.hypot(w.x - R.player.pos.x, w.z - R.player.pos.z);
+  if (!R.interior && d < 7) { clearWaypoint(); toast(`You reached your marker${w.name ? ` (${w.name})` : ''}.`); return hide(); }
+  if (chip) { chip.classList.remove('hidden'); chip.textContent = `◆ ${w.name ? w.name + ' · ' : ''}${R.interior ? 'outside' : Math.round(d) + ' m'}`; }
+  if (R.interior) { wayBeacon.g.visible = false; ptr && ptr.classList.add('hidden'); return; }
+  const b = wayBeacon; b.t += dt; const y = R.city.groundY(w.x, w.z);
+  b.g.visible = true; b.g.position.set(w.x, y, w.z);
+  b.arrow.position.y = 3.4 + Math.sin(b.t * 3) * 0.25; b.arrow.rotation.y += dt * 2;
+  const pulse = 1 + (b.t % 1.2) / 1.2 * 0.6; b.ring.scale.set(pulse, pulse, 1); b.ring.material.opacity = 0.85 * (1 - (b.t % 1.2) / 1.2);
+  if (!ptr) return;
+  _bv.set(w.x, y + 2, w.z).project(camera);
+  const behind = _bv.z > 1; let x = _bv.x, yy = _bv.y; if (behind) { x = -x; yy = -yy; }
+  if ((!behind && Math.abs(x) < 0.88 && Math.abs(yy) < 0.82) || d < 4 || intro.introTarget()) { ptr.classList.add('hidden'); return; }
+  const W = innerWidth, H = innerHeight, ang = Math.atan2(yy * H, x * W), wide = W > H;
+  const rx = wide ? Math.min(W, H) * 0.45 : W * 0.2, ry = wide ? Math.min(W, H) * 0.3 : W * 0.2, cy = wide ? H * 0.47 : H * 0.58;
+  ptr.style.left = `${W / 2 + Math.cos(ang) * rx}px`; ptr.style.top = `${cy - Math.sin(ang) * ry}px`;
+  ptr.firstChild.style.transform = `rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)`;
+  ptr.lastChild.textContent = `${Math.round(d)} m`;
+  ptr.classList.remove('hidden');
+}
 function updateBeacon(dt) {
   const t = intro.introTarget(), ptr = document.getElementById('introPtr');
   if (!t || !R.player || R.mode !== 'play') { beacon.g.visible = false; if (ptr) ptr.classList.add('hidden'); return; }
@@ -542,7 +574,8 @@ function showWelcome(s) {
   const btn = { kb: 'keyboard keys', pad: 'controller buttons', touch: 'on-screen buttons' }[dev];
   openPanel(`<h2>Welcome to ${esc(CITIES[s.cityId].name)}, ${esc(s.player.artistName)}</h2>
     <p>Nobody knows your name yet. You've got ${money(s.finances.cash)}, a ${esc((HOMES[s.home.type] || HOMES.apartment).name.toLowerCase())} in ${esc(R.theme.districts[(HOMES[s.home.type] || HOMES.apartment).district])}, and rent due every Monday.</p>
-    <p>The next few minutes walk you through the basics: getting around, a day job to pay the bills, writing, recording and dropping your first song, getting heard, and booking your first show. Follow the tip card in the corner. It moves on as soon as you've done each thing, and a gold <b>!</b> on the minimap shows where to go.</p>
+    <p>The next few minutes walk you through the basics, one thing at a time: writing your first song, recording it, dropping it, getting heard, then a day job to pay the bills and your first show.</p>
+    <p><b>How the tips work:</b> a gold tip card (${dev === 'touch' ? 'at the top of the screen' : 'top right'}) tells you the one thing to do next. When you've done it, it moves on by itself. When you need to go somewhere, a <b>gold beam</b> marks the spot, an arrow and distance show which way, and a gold <b>!</b> shows on your minimap.</p>
     <p class="hint">Tips use the ${btn}. You can skip the intro from the tip card, and reread every tip later from the menu → Game guide.</p>
     <div class="row"><button class="gold" data-action="close">Let's go</button></div>`, (a) => { if (a === 'close') closePanel(); });
 }
@@ -594,9 +627,11 @@ life.initLife({ jobHowTo: (id) => jobHowTo(id), travel: travelTo, homeChanged, s
 // Music screens. Buying home gear rebuilds the room so the gear appears.
 // Pressing N opens the music screens for wherever you are (home setup if you're home with gear, else phone).
 function atStudio() { return R.interiorKind === 'home' && music.hasGear() ? 'home' : 'phone'; }
-function music_(place, view) {
+// At a studio (or your home desk), open straight to the newest song that still needs recording.
+function latestUnrecorded() { const x = (music.ensureMusic().songs || []).filter((q) => !q.recorded && !q.imported && !q.releaseId).slice(-1)[0]; return x ? x.id : null; }
+function music_(place, view, songId) {
   bus.emit('uiOpened', 'music');
-  openStudio(place, { view, theme: R.theme, onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') rebuildHome(); } });
+  openStudio(place, { view, songId, theme: R.theme, industry: () => openIndustry(), onChange: (what) => { if (what === 'gear' && R.interiorKind === 'home') rebuildHome(); } });
 }
 function rebuildHome() { const p = { x: R.player.pos.x, z: R.player.pos.z }, ry = R.player.rotY; scene.remove(R.interior.group); enterInterior('home', true); R.player.place(p.x, 0, p.z, ry); }
 function sleep() {
@@ -853,10 +888,16 @@ function openMap(taxi = false) {
   const lbl = R.city.interactables.filter((i) => i.target === 'home' && i.mine || i.target === 'store');
   openPanel(`<h2>${esc(R.theme.name)} map</h2><p>${outdoors ? `You're in ${esc(R.theme.districts[here])}.` : 'You\'re indoors.'} ${esc(R.theme.scene)}.</p>
     <div class="mapwrap"><canvas id="bigmap" width="520" height="520"></canvas>${Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => { const c = blockCenter(bx, bz); const [x, y] = R.city.toMap(c.x, c.z, 100); return `<div class="dlabel" style="left:${x}%;top:${y}%">${esc(R.theme.districts[d])}</div>`; }).join('')}</div>
-    <div class="maplegend">${MAP_KEYS.filter(([k]) => R.city.interactables.some((i) => mapKind(i) === k)).map(([k, letter, col, name]) => `<span><i style="background:${col}">${letter}</i>${name}</span>`).join('')}<span><i style="background:#3ad1ff">•</i>You</span>${drive.parkedPos() ? '<span><i style="background:#5fb0ff">🚗</i>Your car</span>' : ''}${drive.vanPos() ? '<span><i style="background:#fff;color:#111">🚐</i>Work van</span>' : ''}${s.job && s.job.task ? '<span><i style="background:#f2a20c">!</i>Delivery</span>' : ''}</div>
+    <div class="maplegend">${MAP_KEYS.filter(([k]) => R.city.interactables.some((i) => mapKind(i) === k)).map(([k, letter, col, name]) => `<span><i style="background:${col}">${letter}</i>${name}</span>`).join('')}<span><i style="background:#3ad1ff">•</i>You</span><span><i style="background:${WAY_COLOR}">◆</i>Your marker</span>${drive.parkedPos() ? '<span><i style="background:#5fb0ff">🚗</i>Your car</span>' : ''}${drive.vanPos() ? '<span><i style="background:#fff;color:#111">🚐</i>Work van</span>' : ''}${s.job && s.job.task ? '<span><i style="background:#f2a20c">!</i>Delivery</span>' : ''}</div>
+    <div class="markbar"><p class="muted" style="margin:6px 0">${isTouch ? 'Tap' : 'Click'} anywhere on the map to drop a <b style="color:${WAY_COLOR}">◆ marker</b>, then follow the pink beam. ${isTouch ? 'Tap' : 'Click'} it again to remove it. Or mark the nearest:</p>
+      <div class="row tight">${MAP_KEYS.filter(([k]) => k !== 'home' && R.city.interactables.some((i) => mapKind(i) === k)).map(([k, letter, col, name]) => `<button class="mk" data-action="marknear" data-k="${k}"><i style="background:${col}">${letter}</i>${name}</button>`).join('')}${R.city.interactables.some((i) => mapKind(i) === 'home') ? `<button class="mk" data-action="marknear" data-k="home"><i style="background:#ffd23f;color:#111">H</i>Home</button>` : ''}<button class="ghost" data-action="clearmark" id="clearMark" ${waypoint() ? '' : 'hidden'}>Clear marker</button></div></div>
     <h3 style="margin-top:14px">Take a taxi</h3>${outdoors ? '' : '<p>Go outside to call a taxi.</p>'}
     <div class="list">${dests.map((t) => `<div class="item"><div><b>${esc(R.theme.districts[t.d])}</b> <small>${esc(DISTRICT_INFO[t.d].label)} · ${Math.round(t.dist)} m · ~${t.mins} min</small></div><button data-action="taxi" data-d="${t.d}" ${!outdoors || t.d === here ? 'disabled' : ''}>${t.d === here ? 'You\'re here' : money(t.fare)}</button></div>`).join('')}</div>
     <div class="row"><button class="ghost" data-action="close">Close</button></div>`, (act, ds) => {
+    if (act === 'marknear') { const K = MAP_KEYS.find((q) => q[0] === ds.k); let best = null, bd = 1e9;
+      for (const i of R.city.interactables) if (mapKind(i) === ds.k) { const d = Math.hypot(i.x - px, i.z - pz); if (d < bd) { bd = d; best = i; } }
+      if (!best) return; setWaypoint(best.x, best.z, K[3]); drawBig(); toast(`Marker set: ${K[3]}, ${Math.round(bd)} m away. Follow the pink beam.`); return; }
+    if (act === 'clearmark') { clearWaypoint(); drawBig(); toast('Marker removed.'); return; }
     if (act !== 'taxi') return;
     const t = dests.find((x) => x.d === ds.d);
     if (!spend(t.fare, `Taxi to ${R.theme.districts[t.d]}`)) { toast('Not enough cash for the fare.'); return; }
@@ -870,7 +911,16 @@ function openMap(taxi = false) {
     saveNow('taxi');
   });
   // draw the big map
-  const g = $('bigmap').getContext('2d'); g.drawImage(R.city.mapCanvas, 0, 0, 520, 520);
+  const cv = $('bigmap'), g = cv.getContext('2d');
+  cv.addEventListener('click', (e) => {
+    const r = cv.getBoundingClientRect(), u = (e.clientX - r.left) / r.width * 520, v = (e.clientY - r.top) / r.height * 520;
+    const w = waypoint(); if (w) { const [wu, wv] = R.city.toMap(w.x, w.z, 520); if (Math.hypot(wu - u, wv - v) < 22) { clearWaypoint(); drawBig(); toast('Marker removed.'); return; } }
+    const size = R.city.half * 2, x = u / 520 * size - R.city.half, z = v / 520 * size - R.city.half;
+    setWaypoint(x, z); drawBig(); toast(`Marker dropped, ${Math.round(Math.hypot(x - px, z - pz))} m away. Follow the pink beam.`);
+  });
+  drawBig();
+  function drawBig() {
+  g.drawImage(R.city.mapCanvas, 0, 0, 520, 520);
   const dot = (x, z, col, r = 7) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, r, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke(); };
   const pin = (x, z, col, letter) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, 9, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke();
     g.fillStyle = col === '#ffd23f' || col === '#ffffff' ? '#111' : '#fff'; g.font = 'bold 11px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, u, v + 0.5); g.textAlign = 'start'; g.textBaseline = 'alphabetic'; };
@@ -880,6 +930,11 @@ function openMap(taxi = false) {
   { const c = drive.parkedPos(); if (c) { const [u, v] = R.city.toMap(c.x, c.z, 520); drawCarIcon(g, u, v, '#5fb0ff', 1.4); }
     const vn = drive.vanPos(); if (vn && !vn.other && !vn.driving) { const [u, v] = R.city.toMap(vn.x, vn.z, 520); drawCarIcon(g, u, v, '#ffffff', 1.4); } }
   if (outdoors) dot(px, pz, '#3ad1ff', 8);
+  { const w = waypoint(); if (w) { const [u, v] = R.city.toMap(w.x, w.z, 520);
+    g.fillStyle = WAY_COLOR; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.moveTo(u, v); g.bezierCurveTo(u - 13, v - 16, u - 9, v - 30, u, v - 30); g.bezierCurveTo(u + 9, v - 30, u + 13, v - 16, u, v); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(u, v - 21, 4.5, 0, 7); g.fill(); } }
+  const cb_ = document.getElementById('clearMark'); if (cb_) cb_.hidden = !waypoint();
+  }
 }
 // What the big map labels, with its letter and color.
 const MAP_KEYS = [['home', 'H', '#ffd23f', 'Home'], ['studio', 'R', '#e0457b', 'Recording studio'], ['work', 'J', '#3a7bd5', 'Jobs'], ['stage', '★', '#f2a20c', 'Show stage'],
@@ -1091,10 +1146,11 @@ function frame() {
       const v = drive.vanPos(); if (v && !v.other && !v.driving) dots.push({ x: v.x, z: v.z, color: '#ffffff', icon: 'car', edge: true }); }
     for (const p of R.peds.list) if (!p.free && p.state !== 'dead') dots.push({ x: p.x, z: p.z, color: talk.contactOf(p.c) ? '#3ad1ff' : 'rgba(246,239,230,.75)', r: 3.5 });
     dots.unshift(...street.mapDots().filter((d) => d.ring)); dots.push(...street.mapDots().filter((d) => !d.ring));
+    { const w = waypoint(); if (w) dots.push({ x: w.x, z: w.z, color: WAY_COLOR, r: 10, label: '◆', edge: true }); }
     const it_ = intro.introTarget(); if (it_) dots.push({ x: it_.x, z: it_.z, color: '#ffd23f', r: 11, label: '!', edge: true, ring: true });
     drawMinimap(R.city, R.player.pos.x, R.player.pos.z, R.cam.yaw, dots, R.player.rotY);
   }
-  updateBeacon(dt);
+  updateBeacon(dt); updateWaypoint(dt);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   endFrame();

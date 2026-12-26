@@ -4,7 +4,8 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 
 let handler = null, onClose = null;
 export function openPanel(html, onAction, closeCb, opts = {}) {
-  $('panelCard').innerHTML = html;
+  // every screen gets an ✕ that stays at the top while you scroll (the Music screen has its own Close bar)
+  $('panelCard').innerHTML = (opts.noClose || /class="st-head"/.test(html) ? '' : '<button class="pX" data-action="close" aria-label="Close" title="Close">✕</button>') + html;
   $('panelCard').classList.toggle('wide', !!opts.wide); $('panelCard').classList.toggle('plain', !!opts.plain);
   handler = onAction; onClose = closeCb || null;
   $('panel').classList.remove('hidden');

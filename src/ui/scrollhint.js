@@ -6,7 +6,7 @@ function pillFor(el) {
   let p = pills.get(el);
   if (!p) {
     p = document.createElement('button'); p.className = 'scrollpill'; p.type = 'button'; p.textContent = '▼ More'; p.title = 'Scroll for more';
-    p.addEventListener('click', (e) => { e.stopPropagation(); el.scrollBy({ top: el.clientHeight * 0.8, behavior: 'smooth' }); });
+    
     document.body.appendChild(p); pills.set(el, p);
   }
   return p;
@@ -18,10 +18,10 @@ function check() {
     const more = el.scrollHeight - el.clientHeight - el.scrollTop > 24, r = el.getBoundingClientRect();
     el.classList.toggle('scrollUp', el.scrollTop > 12);
     if (!more || r.height < 90 || r.bottom < 40 || r.top > innerHeight) continue;
-    seen.add(el); const p = pillFor(el);
+    seen.add(el); const p = pillFor(el); if (!p.since) p.since = performance.now(); p.classList.toggle('faded', performance.now() - p.since > 2500);
     p.style.left = `${Math.round(r.right - 14)}px`; p.hidden = false; p.style.top = `${Math.round(Math.min(innerHeight - p.offsetHeight - 6, Math.min(innerHeight, r.bottom) - p.offsetHeight - 8))}px`;
   }
-  for (const [el, p] of pills) if (!seen.has(el)) { p.hidden = true; if (!el.isConnected) { p.remove(); pills.delete(el); } }
+  for (const [el, p] of pills) if (!seen.has(el)) { p.hidden = true; p.since = 0; if (!el.isConnected) { p.remove(); pills.delete(el); } }
 }
 export function initScrollHints() {
   setInterval(check, 300);
