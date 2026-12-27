@@ -64,6 +64,7 @@ import { openPanel, closePanel, panelOpen, openDialog, closeDialog, dialogOpen, 
 import { openCargo, cargoOpen, closeCargo, _debug as cgDebug, _lift as cgLift, _drop as cgDrop, _take as cgTake } from './ui/cargo.js';
 const cargoDbg = { debug: cgDebug, lift: cgLift, drop: cgDrop, take: cgTake };
 import * as cargo from './systems/cargo.js';
+import * as ft from './systems/fasttravel.js';
 import { initScrollHints } from './ui/scrollhint.js';
 initScrollHints();
 
@@ -365,6 +366,8 @@ function interact(f) {
   if (f.type === 'exitcar') return drive.exit();
   if (f.type === 'city') {
     const it = f.it;
+    // a door only counts as visited once something opened (not when you're turned away)
+    if (it.kind === 'door') setTimeout(() => { if (R.city && (R.interior || panelOpen() || miniOpen() || !$('stage').classList.contains('hidden'))) ft.markVisited(it); }, 0);
     if (it.kind === 'door' && it.target === 'home') return enterInterior('home');
     if (it.kind === 'door' && it.target === 'store') return enterInterior('store:' + it.storeId);
     if (it.kind === 'taxi') return openMap(true);
@@ -895,10 +898,42 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------------- panels: map/taxi, shop, bag, menu ----------------
+// ---- fast travel: jump to any door you've already been through in this city ----
+const FT_PINS = { realty: ['$', '#2ad17a'], hotel: ['Z', '#2ad17a'], furniture: ['F', '#2ad17a'], gas: ['G', '#d9762b'], mechanic: ['M', '#7b8494'], hospital: ['+', '#e8322b'], police: ['P', '#3a7bd5'], prop: ['P', '#c79a12'] };
+function ftPin(i) { const K = MAP_KEYS.find((q) => q[0] === mapKind(i)); return K ? [K[1], K[2]] : FT_PINS[i.target] || ['•', '#7b8494']; }
+function ftName(i) { return i.mine ? 'Home' : i.target === 'store' ? '24/7 Store' : i.target === 'prop' ? 'Your other place' : i.name || i.label.replace(/ — .*/, ''); }
+function ftBlock() {
+  if (crime.inPrison()) return "You're locked up.";
+  const j = game.state.job; if (j && (j.task || j.van)) return j.task && j.task.phase !== 'return' ? "You're on the clock. Finish your shift first." : 'Bring the work van back first.';
+  if (crime.wanted() > 0) return 'Lose the cops first.';
+  if (street.underFire()) return 'Not in the middle of a fight.';
+  return '';
+}
+function fastTravel(it) {
+  const why = ftBlock(); if (why) { toast(`Can't fast travel. ${why}`); return; }
+  const s = game.state; closePanel();
+  if (R.interior) exitInterior();
+  const car = drive.driving() ? drive.vehicle().car : null; if (car) drive.exit(true);
+  const mins = ft.travelMinutes(Math.hypot(it.x - R.player.pos.x, it.z - R.player.pos.z));
+  if (car) { const sp = drive.curbSpot(it.x, it.z); car.pos = { x: sp.x, z: sp.z, ry: sp.ry }; }   // what you were driving comes along
+  closeDialog(); R.talking = null; R.peds.clear(); R.traffic.clear(); street.clearStreet();
+  drive.refreshParked(); drive.refreshVan();
+  const x = it.x + Math.sin(it.ry) * 0.6, z = it.z + Math.cos(it.ry) * 0.6;
+  R.player.place(x, R.city.groundY(x, z), z, it.ry); R.cam.dist = 5.5; R.cam.pitch = 0.32; R.cam.snap(R.player.pos, it.ry + Math.PI);
+  s.player.pos = { x, y: 0, z };
+  cal.advance(mins);
+  toast(`${ftName(it)}: ${mins} min later${car ? '. Your ride is parked out front' : ''}.`);
+  saveNow('fasttravel');
+}
 function openMap(taxi = false) {
   bus.emit('uiOpened', 'map');
   const s = game.state, outdoors = !R.interior;
-  const px = R.player.pos.x, pz = R.player.pos.z;
+  const at = outdoors ? R.player.pos : (s.player.cityPos || homeDoor()), px = at.x, pz = at.z;   // indoors: the door you came in by
+  ft.seedVisited(R.city.interactables);
+  const spots = R.city.interactables.filter((i) => ft.isVisited(i) && !(i.venue === 'celebparty' && !night.invitedTonight())).map((i) => ({ i, dist: Math.hypot(i.x - px, i.z - pz) })).sort((a, b) => (b.i.mine ? 1 : 0) - (a.i.mine ? 1 : 0) || a.dist - b.dist);
+  const ftSub = (q) => `${esc(R.theme.districts[R.city.districtAt(q.i.x, q.i.z)] || '')} · ${ft.travelMinutes(q.dist)} min`, ftWhy = ftBlock();
+  const ftHtml = `<div class="markbar ftbar"><h3 style="margin-top:14px">Fast travel</h3><p class="muted" style="margin:4px 0 8px">${ftWhy ? `<b style="color:#ff8a80">${ftWhy}</b>` : `Free, to anywhere you've been inside. ${isTouch ? 'Tap' : 'Click'} a place here, or a pin with a gold ring on the map. New places show up after you go in once.`}</p>
+      <div class="row tight">${spots.map((q, n) => { const [l, c] = ftPin(q.i), hereNow = outdoors && q.dist < 6; return `<button class="mk ft" data-action="ft" data-n="${n}" ${ftWhy || hereNow ? 'disabled' : ''}><i style="background:${c}">${l}</i><span>${esc(ftName(q.i))}<small>${hereNow ? "You're here" : ftSub(q)}</small></span></button>`; }).join('')}</div></div>`;
   const here = outdoors ? R.city.districtAt(px, pz) : null;
   const dests = Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => {
     const c = blockCenter(bx, bz); const dist = Math.hypot(c.x - px, c.z - pz);
@@ -906,8 +941,9 @@ function openMap(taxi = false) {
   });
   const lbl = R.city.interactables.filter((i) => i.target === 'home' && i.mine || i.target === 'store');
   openPanel(`<h2>${esc(R.theme.name)} map</h2><p>${outdoors ? `You're in ${esc(R.theme.districts[here])}.` : 'You\'re indoors.'} ${esc(R.theme.scene)}.</p>
-    <div class="mapwrap"><canvas id="bigmap" width="520" height="520"></canvas>${Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => { const c = blockCenter(bx, bz); const [x, y] = R.city.toMap(c.x, c.z, 100); return `<div class="dlabel" style="left:${x}%;top:${y}%">${esc(R.theme.districts[d])}</div>`; }).join('')}</div>
+    <div class="mapwrap"><canvas id="bigmap" width="520" height="520"></canvas><div id="ftPick" class="hidden"></div>${Object.entries(TAXI_STANDS).map(([d, [bx, bz]]) => { const c = blockCenter(bx, bz); const [x, y] = R.city.toMap(c.x, c.z, 100); return `<div class="dlabel" style="left:${x}%;top:${y}%">${esc(R.theme.districts[d])}</div>`; }).join('')}</div>
     <div class="maplegend">${MAP_KEYS.filter(([k]) => R.city.interactables.some((i) => mapKind(i) === k)).map(([k, letter, col, name]) => `<span><i style="background:${col}">${letter}</i>${name}</span>`).join('')}<span><i style="background:#3ad1ff">•</i>You</span><span><i style="background:${WAY_COLOR}">◆</i>Your marker</span>${drive.parkedPos() ? '<span><i style="background:#5fb0ff">🚗</i>Your car</span>' : ''}${drive.vanPos() ? '<span><i style="background:#fff;color:#111">🚐</i>Work van</span>' : ''}${s.job && s.job.task ? '<span><i style="background:#f2a20c">!</i>Delivery</span>' : ''}</div>
+    ${ftHtml}
     <div class="markbar"><p class="muted" style="margin:6px 0">${isTouch ? 'Tap' : 'Click'} anywhere on the map to drop a <b style="color:${WAY_COLOR}">◆ marker</b>, then follow the pink beam. ${isTouch ? 'Tap' : 'Click'} it again to remove it. Or mark the nearest:</p>
       <div class="row tight">${MAP_KEYS.filter(([k]) => k !== 'home' && R.city.interactables.some((i) => mapKind(i) === k)).map(([k, letter, col, name]) => `<button class="mk" data-action="marknear" data-k="${k}"><i style="background:${col}">${letter}</i>${name}</button>`).join('')}${R.city.interactables.some((i) => mapKind(i) === 'home') ? `<button class="mk" data-action="marknear" data-k="home"><i style="background:#ffd23f;color:#111">H</i>Home</button>` : ''}<button class="ghost" data-action="clearmark" id="clearMark" ${waypoint() ? '' : 'hidden'}>Clear marker</button></div></div>
     <h3 style="margin-top:14px">Take a taxi</h3>${outdoors ? '' : '<p>Go outside to call a taxi.</p>'}
@@ -916,6 +952,8 @@ function openMap(taxi = false) {
     if (act === 'marknear') { const K = MAP_KEYS.find((q) => q[0] === ds.k); let best = null, bd = 1e9;
       for (const i of R.city.interactables) if (mapKind(i) === ds.k) { const d = Math.hypot(i.x - px, i.z - pz); if (d < bd) { bd = d; best = i; } }
       if (!best) return; setWaypoint(best.x, best.z, K[3]); drawBig(); toast(`Marker set: ${K[3]}, ${Math.round(bd)} m away. Follow the pink beam.`); return; }
+    if (act === 'ft') { fastTravel(spots[+ds.n].i); return; }
+    if (act === 'ftmark') { const q = spots[+ds.n]; setWaypoint(q.i.x, q.i.z, ftName(q.i)); $('ftPick').classList.add('hidden'); drawBig(); toast(`Marker set: ${ftName(q.i)}. Follow the pink beam.`); return; }
     if (act === 'clearmark') { clearWaypoint(); drawBig(); toast('Marker removed.'); return; }
     if (act !== 'taxi') return;
     const t = dests.find((x) => x.d === ds.d);
@@ -934,6 +972,16 @@ function openMap(taxi = false) {
   cv.addEventListener('click', (e) => {
     const r = cv.getBoundingClientRect(), u = (e.clientX - r.left) / r.width * 520, v = (e.clientY - r.top) / r.height * 520;
     const w = waypoint(); if (w) { const [wu, wv] = R.city.toMap(w.x, w.z, 520); if (Math.hypot(wu - u, wv - v) < 22) { clearWaypoint(); drawBig(); toast('Marker removed.'); return; } }
+    // a gold-ringed pin: offer to fast travel there
+    let hit = -1, hd = 16 * 520 / r.width;
+    spots.forEach((q, n) => { const [a, b] = R.city.toMap(q.i.x, q.i.z, 520), d = Math.hypot(a - u, b - v); if (d < hd) { hd = d; hit = n; } });
+    const pick = $('ftPick');
+    if (hit >= 0) { const q = spots[hit], hereNow = outdoors && q.dist < 6;
+      pick.innerHTML = `<div><b>${esc(ftName(q.i))}</b><small>${ftWhy || (hereNow ? "You're here" : ftSub(q))}</small></div><button class="gold" data-action="ft" data-n="${hit}" ${ftWhy || hereNow ? 'disabled' : ''}>Go</button><button class="ghost" data-action="ftmark" data-n="${hit}">Mark</button>`;
+      const y = R.city.toMap(q.i.x, q.i.z, 100)[1];   // right under the pin, or above it near the bottom edge
+      if (y > 70) { pick.style.top = 'auto'; pick.style.bottom = `calc(${100 - y}% + 14px)`; } else { pick.style.bottom = 'auto'; pick.style.top = `calc(${y}% + 14px)`; }
+      pick.classList.remove('hidden'); pick.scrollIntoView({ block: 'nearest' }); return; }
+    pick.classList.add('hidden');
     const size = R.city.half * 2, x = u / 520 * size - R.city.half, z = v / 520 * size - R.city.half;
     setWaypoint(x, z); drawBig(); toast(`Marker dropped, ${Math.round(Math.hypot(x - px, z - pz))} m away. Follow the pink beam.`);
   });
@@ -944,6 +992,7 @@ function openMap(taxi = false) {
   const pin = (x, z, col, letter) => { const [u, v] = R.city.toMap(x, z, 520); g.fillStyle = col; g.beginPath(); g.arc(u, v, 9, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke();
     g.fillStyle = col === '#ffd23f' || col === '#ffffff' ? '#111' : '#fff'; g.font = 'bold 11px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, u, v + 0.5); g.textAlign = 'start'; g.textBaseline = 'alphabetic'; };
   for (const i of R.city.interactables) { const k = mapKind(i), K = k && MAP_KEYS.find((q) => q[0] === k); if (K) pin(i.x, i.z, K[2], K[1]); }
+  for (const q of spots) { const [l, c] = ftPin(q.i); pin(q.i.x, q.i.z, c, l); const [u, v] = R.city.toMap(q.i.x, q.i.z, 520); g.strokeStyle = '#ffd23f'; g.lineWidth = 3.5; g.beginPath(); g.arc(u, v, 12, 0, 7); g.stroke(); }
   if (s.job && s.job.task) dot(s.job.task.x, s.job.task.z, '#f2a20c', 7);
   for (const [bx, bz] of Object.values(TAXI_STANDS)) { const c = blockCenter(bx, bz); dot(c.x + 34, c.z + 30, '#ffffff', 4); }
   { const c = drive.parkedPos(); if (c) { const [u, v] = R.city.toMap(c.x, c.z, 520); drawCarIcon(g, u, v, '#5fb0ff', 1.4); }

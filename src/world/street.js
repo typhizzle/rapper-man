@@ -62,6 +62,7 @@ function los(x0, z0, x1, z1) {
 }
 const alive = (p) => p.state !== 'dead' && p.state !== 'down';
 function peds() { return ctx.R.peds ? ctx.R.peds.list : []; }
+export const underFire = () => hostileNear().length > 0;
 function hostileNear(r = 45) { const pl = ctx.R.player.pos; return peds().filter((p) => p.hostile && alive(p) && Math.hypot(p.x - pl.x, p.z - pl.z) < r).length; }
 // Everyone with a clear line of sight to (x,z) within their sight radius.
 export function witnessesAt(x, z, exclude = null) {
