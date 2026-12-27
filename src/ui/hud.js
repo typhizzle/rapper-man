@@ -32,14 +32,16 @@ export function updateHud(whereText) {
   const c = $('hCash'); c.textContent = money(s.finances.cash); c.style.color = s.finances.cash < 0 ? '#ff8a80' : '#9cff8a';
   $('hEnergy').style.width = s.needs.energy + '%';
   $('hHunger').style.width = s.needs.hunger + '%';
-  $('hEnergy').style.background = s.needs.energy < 20 ? '#ff6b5b' : '';
-  $('hHunger').style.background = s.needs.hunger < 20 ? '#ff6b5b' : '';
+  $('hEnergy').closest('.barrow').classList.toggle('low', s.needs.energy < 20);
+  $('hHunger').closest('.barrow').classList.toggle('low', s.needs.hunger < 20);
+  const f = Math.floor((s.career && s.career.fans) || 0);
+  $('hFans').textContent = f >= 1e6 ? (f / 1e6).toFixed(1) + 'M' : f >= 1e4 ? (f / 1e3).toFixed(1) + 'K' : f.toLocaleString('en-US');
   const sec = Math.floor(Date.now() / 1000);
   if (sec !== lastSecond) {
     lastSecond = sec;
     const t = saveStatus.lastSave ? new Date(saveStatus.lastSave).toLocaleTimeString() : '—';
     const where = [saveStatus.local && 'device', saveStatus.mirror && 'backup', saveStatus.cloud && 'cloud'].filter(Boolean).join(' + ') || 'not saved!';
-    $('savestat').textContent = `Autosaved ${t} · ${where}`;
+    const ok = where !== 'not saved!'; $('savestat').textContent = ok ? '✓ Saved' : '⚠ Not saved'; $('savestat').title = `Autosaved ${t} · ${where}`; $('savestat').classList.toggle('bad', !ok);
   }
 }
 // Draws the rotating minimap centred on the player.
