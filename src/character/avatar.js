@@ -188,10 +188,10 @@ export function buildAvatar(a, { shadows = true } = {}) {
   root.traverse((o) => { if (o.isMesh && o !== blob) { o.castShadow = shadows; } });
 
   let phase = 0, t = 0;
-  root.userData.animate = (dt, speed) => {
+  root.userData.animate = (dt, speed, running) => {
     t += dt; root.rotation.z = 0;
-    const moving = speed > 0.2, run = speed > 4;
-    phase += dt * (moving ? 3 + speed * 1.15 : 0);
+    const moving = speed > 0.2, run = running ?? speed > 4;
+    phase += dt * (moving ? 3 + Math.min(speed, 11) * 1.15 : 0);
     const amp = moving ? Math.min(0.9, 0.35 + speed * 0.1) : 0;
     const sw = Math.sin(phase) * amp;
     legs[0].rotation.x = sw; legs[1].rotation.x = -sw;

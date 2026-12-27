@@ -1,0 +1,12 @@
+// Walk/run speed with a fixed clock (frame-rate independent), indoors slower, and no tunnelling through walls.
+const { chromium } = require('playwright'); let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); const page = await b.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto('http://localhost:8765/?nointro'); await page.waitForSelector('#title:not(.hidden)'); await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'S'); await page.evaluate(() => document.getElementById('cDone').click()); await page.waitForSelector('#hud:not(.hidden)');
+  const r = await page.evaluate(async () => { const { input } = await import('/src/player/input.js'); __rm.closePanel(); if (__rm.R.interior) __rm.exitInterior(); const P = __rm.R.player, open = { resolve: (x, z) => ({ x, z }), groundY: () => 0 };
+    const mv = { ...input.move }, sp = input.sprint; const go = (run, inside, world, dt, secs, x, z, yaw) => { P.place(x, 0, z, 0); input.move.x = 0; input.move.y = 1; input.sprint = run; let d = 0; for (let t = 0; t < secs; t += dt) d += P.update(dt, world, yaw, { inside }); return d / secs; };
+    const x = P.pos.x, z = P.pos.z, out = { walk: go(false, false, open, 1 / 60, 3, x, z, 0), run: go(true, false, open, 1 / 60, 3, x, z, 0), walkIn: go(false, true, open, 1 / 60, 3, x, z, 0), runIn: go(true, true, open, 1 / 60, 3, x, z, 0) };
+    // run into the city from many spots on 20 fps steps: never end inside a building
+    const C = __rm.R.city; let bad = 0, n = 0; for (const it of C.interactables) for (let a = 0; a < 8; a++) { go(true, false, C, 0.05, 3, it.x, it.z, a * Math.PI / 4); n++; const q = C.resolve(P.pos.x, P.pos.z, 0.38); if (Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > 0.3) bad++; }
+    out.bad = bad; out.n = n; Object.assign(input.move, mv); input.sprint = sp; P.place(x, 0.15, z, 0); return out; });
+  console.log(JSON.stringify(r)); ok(r.walk > 6 && r.walk < 7, 'walk about 6.5 m/s'); ok(r.run > 13 && r.run < 14.5, 'run about 14 m/s'); ok(r.runIn < 8 && r.walkIn > 4, 'slower indoors'); ok(r.bad === 0, `no wall clipping (${r.n} runs)`); ok(!errs.length, 'no errors ' + errs.join('|'));
+  await b.close(); console.log(fails ? 'SPEED FAILED' : 'SPEED DONE'); })();

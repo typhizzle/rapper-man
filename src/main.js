@@ -1120,7 +1120,7 @@ function frame() {
   const inCar = !R.interior && drive.driving();
   let moved = 0;
   if (inCar) { s.stats.metersDriven = (s.stats.metersDriven || 0) + drive.update(dt, frozen); }
-  else if (!street.playerLocked()) { moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen }); s.stats.metersWalked += moved; }
+  else if (!street.playerLocked()) { moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen, inside: !!R.interior }); s.stats.metersWalked += moved; }
   street.update(dt, modal || talking);
   s.player.rotY = R.player.rotY;
   if (!R.interior) s.player.pos = { x: R.player.pos.x, y: R.player.pos.y, z: R.player.pos.z };

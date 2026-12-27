@@ -123,7 +123,7 @@ function face(p, x, z, dt, k = 8) { const want = Math.atan2(x - p.x, z - p.z); l
 function lying(p, dt) { const P = p.avatar.userData.pose; P.aim = 0; if (!P.down) P.down = 0.01; p.avatar.userData.animate(dt, 0); if (p.state === 'down') { p.t -= dt; if (p.t <= 0) { P.down = 0; p.state = 'free'; p.ext = fleeAI; p.fleeT = 8; } } }
 function fleeAI(dt, p) {
   if (!alive(p)) return lying(p, dt);
-  const pl = ctx.R.player.pos, from = p.from || pl; const sp = moveNpc(p, p.x - from.x + (p.jit || 0), p.z - from.z, 5.2, dt);
+  const pl = ctx.R.player.pos, from = p.from || pl; const sp = moveNpc(p, p.x - from.x + (p.jit || 0), p.z - from.z, 8.5, dt);
   face(p, p.x + (p.x - from.x), p.z + (p.z - from.z), dt); place(p); p.avatar.userData.animate(dt, sp);
   p.fleeT -= dt; if (p.fleeT <= 0 && !p.keep) { p.ext = null; p.state = 'walk'; }
 }
@@ -156,7 +156,7 @@ function hostileAI(dt, p, d) {
   if (!see || d > p.keepD + 3) { mx = pl.x - p.x; mz = pl.z - p.z; }
   else if (d < p.keepD - 3) { mx = p.x - pl.x; mz = p.z - pl.z; }
   else { mx = (pl.z - p.z) * p.strafe; mz = -(pl.x - p.x) * p.strafe; if (Math.random() < dt * 0.3) p.strafe *= -1; }
-  const sp = moveNpc(p, mx, mz, see ? 2.6 : 4.2, dt);
+  const sp = moveNpc(p, mx, mz, see ? 3.4 : 8, dt);
   face(p, pl.x, pl.z, dt); place(p);
   P.aim = see && d < 40 ? 1 : 0; P.pitch = 0; P.twoHand = true;
   p.avatar.userData.animate(dt, sp);
@@ -166,7 +166,7 @@ function hostileAI(dt, p, d) {
 }
 function muggerAI(dt, p, d) {
   const pl = ctx.R.player.pos, P = p.avatar.userData.pose;
-  if (d > 3) { const sp = moveNpc(p, pl.x - p.x, pl.z - p.z, 3.6, dt); face(p, pl.x, pl.z, dt); place(p); P.aim = d < 10 ? 1 : 0; p.avatar.userData.animate(dt, sp); return; }
+  if (d > 3) { const sp = moveNpc(p, pl.x - p.x, pl.z - p.z, 7, dt); face(p, pl.x, pl.z, dt); place(p); P.aim = d < 10 ? 1 : 0; p.avatar.userData.animate(dt, sp); return; }
   face(p, pl.x, pl.z, dt); place(p); P.aim = 1; P.twoHand = false; p.avatar.userData.animate(dt, 0);
   S.yieldUntil = performance.now() + 600;
   if (!S.muggerWarned) { S.muggerWarned = true; p.t = 7; ctx.toast(`"Run your pockets!" ${key('Press X', 'Tap Give up')} to hand it over, or fight back.`, 6500); }
@@ -201,7 +201,7 @@ function copAI(dt, p, d) {
   const lethal = W >= 3 || S.shotCopT > 0;
   const keep = lethal ? 10 : 1.4;
   let mx = 0, mz = 0; if (d > keep) { mx = pl.x - p.x; mz = pl.z - p.z; }
-  const sp = moveNpc(p, mx, mz, d > 12 ? 5.6 : 3.4, dt);
+  const sp = moveNpc(p, mx, mz, d > 12 ? 12 : 7, dt);
   face(p, pl.x, pl.z, dt); place(p);
   P.aim = see && (lethal || gunOut()) && d < 30 ? 1 : 0; P.twoHand = true; p.avatar.userData.animate(dt, sp);
   p.cool -= dt;
@@ -495,7 +495,7 @@ export function update(dt, frozen) {
   }
   updateDowned(dt);
   // a punched person who fights back
-  for (const p of peds()) if (p.fightBack > 0 && alive(p)) { p.fightBack -= dt; const pl = R.player.pos, d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d > 1.4) { p.ext = (dt2, q) => { const sp = moveNpc(q, pl.x - q.x, pl.z - q.z, 4, dt2); face(q, pl.x, pl.z, dt2); place(q); q.avatar.userData.animate(dt2, sp); }; } else if (Math.random() < dt * 1.5) { p.avatar.userData.pose.punch = 0.3; const r = cb.hurtPlayer(14, { source: 'fist' }); S.hurtFx = 0.6; if (r === 'downed') playerDowned(); } if (p.fightBack <= 0) { p.from = { x: pl.x, z: pl.z }; p.fleeT = 6; p.ext = fleeAI; } }
+  for (const p of peds()) if (p.fightBack > 0 && alive(p)) { p.fightBack -= dt; const pl = R.player.pos, d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d > 1.4) { p.ext = (dt2, q) => { const sp = moveNpc(q, pl.x - q.x, pl.z - q.z, 7, dt2); face(q, pl.x, pl.z, dt2); place(q); q.avatar.userData.animate(dt2, sp); }; } else if (Math.random() < dt * 1.5) { p.avatar.userData.pose.punch = 0.3; const r = cb.hurtPlayer(14, { source: 'fist' }); S.hurtFx = 0.6; if (r === 'downed') playerDowned(); } if (p.fightBack <= 0) { p.from = { x: pl.x, z: pl.z }; p.fleeT = 6; p.ext = fleeAI; } }
   cb.regen(dt);
   hud(dt);
 }
