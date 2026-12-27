@@ -65,7 +65,7 @@ function initTouch(root, canvas) {
     const act = b.dataset.act;
     b.addEventListener('touchstart', (e) => { showTouch(); e.preventDefault(); touchHeld.add(act); if (act === 'sprint') { touchSprint = !touchSprint; b.classList.toggle('on', touchSprint); } else input.pressed.add(act); }, { passive: false });
     b.addEventListener('touchend', () => touchHeld.delete(act)); b.addEventListener('touchcancel', () => touchHeld.delete(act));
-    b.addEventListener('click', () => { if (act !== 'sprint') input.pressed.add(act); });
+    b.addEventListener('click', () => { if (act === 'sprint') { touchSprint = !touchSprint; b.classList.toggle('on', touchSprint); } else input.pressed.add(act); });   // mouse clicks; real touches never get here
   });
 }
 let touchSprint = false; const touchHeld = new Set();

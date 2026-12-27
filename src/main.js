@@ -513,6 +513,7 @@ function makeBeacon(gold) {
   g.visible = false; scene.add(g);
   return { g, beam, arrow, ring, t: 0 };
 }
+let tiredToast = -1e9;
 const _bv = new THREE.Vector3();
 const beacon = makeBeacon(0xffd23f);
 // Your own map marker (GTA / Fortnite style): tap the map to drop it, follow the pink beam, it clears when you get there.
@@ -1120,7 +1121,10 @@ function frame() {
   const inCar = !R.interior && drive.driving();
   let moved = 0;
   if (inCar) { s.stats.metersDriven = (s.stats.metersDriven || 0) + drive.update(dt, frozen); }
-  else if (!street.playerLocked()) { moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen, inside: !!R.interior }); s.stats.metersWalked += moved; }
+  else if (!street.playerLocked()) {
+    if (input.sprint && !frozen && !sprintAllowed() && Math.hypot(input.move.x, input.move.y) > 0.3 && performance.now() - tiredToast > 45000) { tiredToast = performance.now();
+      toast(s.needs.hunger < 10 ? "You're worn out and starving, so you run slower. Eat something (red $ store on your map), then sleep in your bed." : "You're worn out, so you run slower. Sleep in your bed to get your energy back.", 6000); }
+    moved = R.player.update(dt, wrapped, R.cam.yaw, { canSprint: sprintAllowed(), frozen, inside: !!R.interior }); s.stats.metersWalked += moved; }
   street.update(dt, modal || talking);
   s.player.rotY = R.player.rotY;
   if (!R.interior) s.player.pos = { x: R.player.pos.x, y: R.player.pos.y, z: R.player.pos.z };

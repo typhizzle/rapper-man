@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { input } from './input.js';
 
 // metres per second
-export const SPEED = { walk: 6.5, run: 14, walkIn: 4.5, runIn: 7.5 };   // In = inside a building
+export const SPEED = { walk: 6.5, run: 14, walkIn: 4.5, runIn: 7.5, tired: 10, tiredIn: 6 };   // In = inside a building
 
 export class PlayerController {
   constructor(avatar) {
@@ -16,8 +16,8 @@ export class PlayerController {
   // world: { resolve(x,z,r), groundY(x,z) }, camYaw: camera yaw so input is camera-relative
   update(dt, world, camYaw, { canSprint = true, frozen = false, inside = false } = {}) {
     let mx = frozen ? 0 : input.move.x, my = frozen ? 0 : input.move.y;
-    const run = canSprint && input.sprint;
-    const target = (inside ? (run ? SPEED.runIn : SPEED.walkIn) : (run ? SPEED.run : SPEED.walk)) * Math.min(1, Math.hypot(mx, my));
+    const run = input.sprint;   // out of energy (canSprint false) you still run, just slower
+    const target = (inside ? (run ? (canSprint ? SPEED.runIn : SPEED.tiredIn) : SPEED.walkIn) : (run ? (canSprint ? SPEED.run : SPEED.tired) : SPEED.walk)) * Math.min(1, Math.hypot(mx, my));
     // camera-relative direction: forward = away from camera
     const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
     const rightX = -fwdZ, rightZ = fwdX;
