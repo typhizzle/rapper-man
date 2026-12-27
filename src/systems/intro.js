@@ -113,6 +113,7 @@ function ensureCard() {
     if (!b) { if (phone()) { pinned = !el().classList.contains('compact') ? false : true; openUntil = 0; render(true); } return; }
     if (b.dataset.i === 'skip') { if (s.intro.confirmSkip) { s.intro.done = true; s.intro.skipped = true; render(true); } else { s.intro.confirmSkip = true; render(true); } }
     if (b.dataset.i === 'noskip') { s.intro.confirmSkip = false; render(true); }
+    if (b.dataset.i === 'marker') { s.intro.markerOff = !s.intro.markerOff; bus.emit('toast', s.intro.markerOff ? 'Quest marker off. Turn it back on from the tip card.' : 'Quest marker on. Follow the gold arrow.'); render(true); }
     if (b.dataset.i === 'help') ctx.openHelp();
     if (b.dataset.i === 'finish') { s.intro.finished = false; render(true); }
   });
@@ -139,9 +140,10 @@ function render(force) {
     const wt = workTip(), st = STEPS[s.intro.step];
     const title = wt ? wt.title : st.title;
     if (title !== lastTitle) { lastTitle = title; openUntil = performance.now() + 7000; pinned = false; }
-    html = wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>`
+    const mk = `<button data-i="marker" class="iLink">${s.intro.markerOff ? 'Show marker' : 'Hide marker'}</button>`;
+    html = wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>${wt.target ? `<div class="iRow">${mk}</div>` : ''}`
       : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text(s)}</p>
-      ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : '<div class="iRow"><button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>'}`;
+      ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : `<div class="iRow">${st.target ? mk : ''}<button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>`}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
   // With a menu open (Music, Phone…), the tip docks at the top of the screen above it, so you can read it while you follow it.
@@ -185,7 +187,7 @@ export function updateIntro(dt) {
 
 // The current target for the minimap marker, or null.
 export function introTarget() {
-  const s = game.state; if (!ctx || !s || !s.intro || s.intro.done) return null;
+  const s = game.state; if (!ctx || !s || !s.intro || s.intro.done || s.intro.markerOff) return null;   // the player can switch the gold marker off
   const wt = workTip(); if (wt) return wt.target || null;
   const st = STEPS[s.intro.step]; return st && st.target ? st.target() : null;
 }

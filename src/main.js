@@ -521,26 +521,31 @@ const wayBeacon = makeBeacon(0xff5ad1);
 // the pink beam shows through buildings so you can always spot where your marker is
 wayBeacon.beam.material.depthTest = false; wayBeacon.beam.material.opacity = 0.38; wayBeacon.beam.renderOrder = 6;
 // A flat pink arrow on the ground by your feet (or in front of your car) that always points at the marker.
-const wayArrow = (() => {
+function makeGroundArrow(color, order) {
   const sh = new THREE.Shape(); sh.moveTo(0, 0.75); sh.lineTo(0.6, -0.15); sh.lineTo(0.22, -0.15); sh.lineTo(0.22, -0.75); sh.lineTo(-0.22, -0.75); sh.lineTo(-0.22, -0.15); sh.lineTo(-0.6, -0.15); sh.closePath();
-  const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xff5ad1, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
-  m.rotation.x = Math.PI / 2; m.renderOrder = 7; const g = new THREE.Group(); g.add(m); g.visible = false; scene.add(g); return g;
-})();
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+  m.rotation.x = Math.PI / 2; m.renderOrder = order; const g = new THREE.Group(); g.add(m); g.visible = false; scene.add(g); return g;
+}
+function aimGroundArrow(g, t, extra = 0) {
+  const px = R.player.pos.x, pz = R.player.pos.z, d = Math.hypot(t.x - px, t.z - pz) || 1, car = drive.driving(), out = (car ? 4.2 : 1.2) + extra * (car ? 2.6 : 1), ux = (t.x - px) / d, uz = (t.z - pz) / d;
+  g.visible = true; g.position.set(px + ux * out, (R.interior ? 0 : R.city.groundY(px, pz)) + 0.12, pz + uz * out); g.rotation.y = Math.atan2(ux, uz); g.scale.setScalar(car ? 1.7 : 0.65);
+}
+const wayArrow = makeGroundArrow(0xff5ad1, 7), questArrow = makeGroundArrow(0xffd23f, 8);   // pink = your marker, gold = main quest
 const waypoint = () => { const w = game.state && game.state.waypoint; return w && w.cityId === game.state.cityId ? w : null; };
 function setWaypoint(x, z, name) { game.state.waypoint = { x, z, cityId: game.state.cityId, name: name || '' }; saveNow('marker'); }
 function clearWaypoint() { if (game.state) game.state.waypoint = null; saveNow('marker'); }
+document.getElementById('wayChip').addEventListener('click', () => { if (!waypoint()) return; clearWaypoint(); toast('Marker removed.'); });
 function updateWaypoint(dt) {
   const w = waypoint(), ptr = document.getElementById('wayPtr'), chip = document.getElementById('wayChip');
   const hide = () => { wayBeacon.g.visible = false; wayArrow.visible = false; ptr && ptr.classList.add('hidden'); chip && chip.classList.add('hidden'); };
   if (!w || !R.player || R.mode !== 'play') return hide();
   const d = Math.hypot(w.x - R.player.pos.x, w.z - R.player.pos.z);
   if (!R.interior && d < 7) { clearWaypoint(); toast(`You reached your marker${w.name ? ` (${w.name})` : ''}.`); return hide(); }
-  if (chip) { chip.classList.remove('hidden'); chip.lastChild.textContent = `◆ ${w.name ? w.name + ' · ' : ''}${R.interior ? 'outside' : Math.round(d) + ' m'}`;
+  if (chip) { chip.classList.remove('hidden'); chip.querySelector('span').textContent = `◆ ${w.name ? w.name + ' · ' : ''}${R.interior ? 'outside' : Math.round(d) + ' m'}`;
     const a = Math.atan2(w.x - R.player.pos.x, w.z - R.player.pos.z) - (R.cam.yaw + Math.PI);
     chip.firstChild.style.display = R.interior ? 'none' : ''; chip.firstChild.style.transform = `rotate(${(-a * 180 / Math.PI).toFixed(0)}deg)`; }
   if (R.interior) { wayBeacon.g.visible = false; wayArrow.visible = false; ptr && ptr.classList.add('hidden'); return; }
-  { const car = drive.driving(), out = car ? 4.2 : 1.2, k = car ? 1.7 : 0.65, px = R.player.pos.x, pz = R.player.pos.z, ux = (w.x - px) / d, uz = (w.z - pz) / d;
-    wayArrow.visible = true; wayArrow.position.set(px + ux * out, R.city.groundY(px, pz) + 0.12, pz + uz * out); wayArrow.rotation.y = Math.atan2(ux, uz); wayArrow.scale.setScalar(k); }
+  aimGroundArrow(wayArrow, w);
   const b = wayBeacon; b.t += dt; const y = R.city.groundY(w.x, w.z);
   b.g.visible = true; b.g.position.set(w.x, y, w.z);
   b.arrow.position.y = 3.4 + Math.sin(b.t * 3) * 0.25; b.arrow.rotation.y += dt * 2;
@@ -558,7 +563,10 @@ function updateWaypoint(dt) {
 }
 function updateBeacon(dt) {
   const t = intro.introTarget(), ptr = document.getElementById('introPtr');
-  if (!t || !R.player || R.mode !== 'play') { beacon.g.visible = false; if (ptr) ptr.classList.add('hidden'); return; }
+  if (!t || !R.player || R.mode !== 'play') { beacon.g.visible = false; questArrow.visible = false; if (ptr) ptr.classList.add('hidden'); return; }
+  // gold arrow at your feet; it sits just past the pink one when both are on
+  if (Math.hypot(t.x - R.player.pos.x, t.z - R.player.pos.z) > (R.interior ? 1.6 : 4)) { const w = !R.interior && waypoint(), p = R.player.pos;   // step past the pink arrow only when both point the same way
+    aimGroundArrow(questArrow, t, w && Math.cos(Math.atan2(t.x - p.x, t.z - p.z) - Math.atan2(w.x - p.x, w.z - p.z)) > 0.6 ? 0.9 : 0); } else questArrow.visible = false;
   beacon.t += dt; const y = R.interior ? 0 : R.city.groundY(t.x, t.z);
   beacon.g.visible = true; beacon.g.position.set(t.x, y, t.z);
   beacon.beam.visible = !R.interior;
@@ -1181,7 +1189,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { cargoUi: { open: openVanBack, close: closeCargo, isOpen: cargoOpen, ...cargoDbg }, cargo, R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
+  window.__rm = { scene, cargoUi: { open: openVanBack, close: closeCargo, isOpen: cargoOpen, ...cargoDbg }, cargo, R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
   concert: concertInfo, open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;
