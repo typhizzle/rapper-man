@@ -235,11 +235,11 @@ function ring(i) {
   return ringPool[i];
 }
 function updateRings() {
-  const pl = ctx.R.player.pos, showCiv = ctx.showRings();   // sight rings are hidden unless turned on in Settings
+  const pl = ctx.R.player.pos, showCiv = ctx.showRings(), wantedNow = crime.wanted() > 0;   // cop rings only while you're wanted; everyone's if turned on in Settings
   let i = 0; S.copsSee = false;
   for (const p of peds()) {
     if (!alive(p)) continue;
-    const isCop = !!p.cop, show = showCiv && !p.hostile && !p.celeb;   // no rings on anyone until you're up to something
+    const isCop = !!p.cop, show = (showCiv || (isCop && wantedNow)) && !p.hostile && !p.celeb;
     const d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d > (isCop ? 125 : 40)) continue;
     const rr = isCop ? COP_SIGHT : CIV_SIGHT, sees = d < rr && los(p.x, p.z, pl.x, pl.z);
     if (isCop && sees) S.copsSee = true;
@@ -553,7 +553,7 @@ export function mapDots() {
   const out = [];
   for (const p of peds()) {
     if (!alive(p)) continue;
-    if (p.cop) { if (crime.wanted() > 0) out.push({ x: p.x, z: p.z, color: '#5aa0ff', r: 5, ...(ctx.showRings() ? { ring: COP_SIGHT, ringColor: 'rgba(255,80,80,.9)', ringFill: 'rgba(255,80,80,.12)' } : {}), edge: true }); }
+    if (p.cop) { if (crime.wanted() > 0) out.push({ x: p.x, z: p.z, color: '#5aa0ff', r: 5, ring: COP_SIGHT, ringColor: 'rgba(255,80,80,.9)', ringFill: 'rgba(255,80,80,.12)', edge: true }); }
     else if (p.hostile) out.push({ x: p.x, z: p.z, color: '#ff3b3b', r: 5, edge: true });
     else if (p.celeb) out.push({ x: p.x, z: p.z, color: '#ffd23f', r: 6, label: '★' });
   }

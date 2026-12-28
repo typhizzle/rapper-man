@@ -12,7 +12,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(sim.far > 20, `a cop strolls around (${sim.far.toFixed(0)} m in a minute)`); ok(sim.jump < 0.3, `without jumping (${sim.jump.toFixed(2)} m max step)`); ok(sim.inWall === 0, 'and never inside a building');
   await sleep(600); ok((await rings()).length === 0, 'no rings while you mind your business'); ok(await ev(() => __rm.street.mapDots().every((d) => d.color !== '#5aa0ff')), 'cops are not on the minimap');
   await ev(() => __rm.crime.raiseWanted(1)); await sleep(2500);
-  ok((await rings()).length === 0, 'wanted: still no rings'); ok(await ev(() => { const d = __rm.street.mapDots().filter((x) => x.color === '#5aa0ff'); return d.length > 0 && d.every((x) => !x.ring); }), 'wanted: map dots have no circles');
+  { const w = await rings(); ok(w.length > 0 && w.every((x) => x === 16), `wanted: only cops have rings, 16 m (${w})`); }
+  ok(await ev(() => { const d = __rm.street.mapDots().filter((x) => x.color === '#5aa0ff'); return d.length > 0 && d.every((x) => x.ring === 16); }), 'wanted: map shows cop circles');
   await ev(() => { __rm.game.state.settings.alwaysRings = true; }); await page.waitForFunction(() => __rm.scene.children.some((o) => o.geometry && o.geometry.type === 'RingGeometry' && o.visible && o.scale.x === 16), null, { timeout: 15000 }).catch(() => {});
   const r = await rings(); ok(r.includes(16) && Math.max(...r) === 16, `turned on in Settings: rings show, at the shorter 16 m (${r})`); ok(await ev(() => __rm.street.mapDots().some((d) => d.color === '#5aa0ff')), 'wanted: cops show on the minimap');
   ok(!errs.length, 'no errors ' + errs.join('|')); await b.close(); console.log(fails ? `COPS FAIL (${fails})` : 'COPS DONE');

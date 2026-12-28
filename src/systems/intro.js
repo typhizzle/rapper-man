@@ -69,7 +69,7 @@ export const STEPS = [
 // The rest of the basics: in the menu's Game guide, for when you want it.
 const MORE = () => [
   ['Moving', { kb: 'Walk with <kbd>W A S D</kbd>, hold <kbd>Shift</kbd> to run, drag the mouse to look.', pad: 'Left stick walks (click it to run), right stick looks.', touch: 'Drag the left half of the screen to walk and the right half to look. Tap <kbd>Run</kbd> to run.' }[ctx.device()]],
-  ['Rings on the ground', `Red rings are doors you can go in: stand in one and ${use()}. The gold one is where your current tip wants you.`],
+  ['Rings on the ground', `Red rings are doors you can go in: stand in one and ${use()}. The gold one is where your current tip wants you. When you're wanted, a big circle around a cop shows how far they can see: <b>red</b> means they see you.`],
   ['Food and energy', `Buy food at a red <b>$</b> store and eat it from your <b>Bag</b>. Sleep in your bed to get energy back.`],
   ['Map and fast travel', `${Open('map')}. Tap anywhere to drop a marker. Tap a pin with a gold ring to fast travel there.`],
   ['See how a song did', `${Open('music')}, ${tapB('Release')}, then ${tapB('Stats')}. Plays are counted at midnight.`],
