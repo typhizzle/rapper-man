@@ -82,7 +82,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev(async () => { const shows = await import('/src/systems/shows.js'); const { cal, game } = window.__rm; shows.book('openmic', game.state.cityId, cal.dayIndex() + 1, 0, [game.state.music.songs[0].id]); cal.advance(2 * 1440); });
   ok('missed show costs reputation', (await ev(() => window.__rm.game.state.career.reputation)) < rep0, `${rep0} -> ${await ev(() => window.__rm.game.state.career.reputation)}`);
   // Video
-  await page.keyboard.press('KeyP'); await sleep(200); await page.click('[data-app="videos"]'); await sleep(300);
+  await page.keyboard.press('KeyP'); await sleep(200); await page.click('[data-action=\"moreapps\"]'); await page.click('[data-app=\"videos\"]'); await sleep(300);
   await page.selectOption('#vDir', 'local'); await page.selectOption('#vLoc', 'block'); await page.selectOption('#vSty', 'performance'); await page.selectOption('#vPro', '2000');
   await ev(() => { window.__rm.game.state.needs.energy = 100; }); await page.click('[data-action="shoot"]'); await sleep(400);
   ok('video shot', await ev(() => window.__rm.game.state.videos.length) === 1, JSON.stringify(await ev(() => window.__rm.game.state.videos[0] && { q: window.__rm.game.state.videos[0].quality, cost: window.__rm.game.state.videos[0].cost })));
@@ -124,7 +124,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('  tour shows (simmed while away):', tourDone);
   const life = await ev(() => { const i = window.__rm.game.state.industry; return { couples: (i.couples || []).length, tours: (i.tours || []).length, certs: Object.keys(i.certs || {}).length, news: i.news.filter((n) => ['life', 'tour', 'cert', 'award'].includes(n.kind)).slice(-6).map((n) => n.text) }; });
   ok('NPC life', life.couples > 0 && life.tours > 0, JSON.stringify(life));
-  await page.keyboard.press('KeyP'); await sleep(200); await page.click('[data-app="awards"]'); await sleep(300); await page.screenshot({ path: OUT + '/85-awards.png' }); await page.keyboard.press('Escape');
+  await page.keyboard.press('KeyP'); await sleep(200); await page.click('[data-action=\"moreapps\"]'); await page.click('[data-app=\"awards\"]'); await sleep(300); await page.screenshot({ path: OUT + '/85-awards.png' }); await page.keyboard.press('Escape');
   // Persist
   const before = await ev(() => { const s = window.__rm.game.state; return JSON.stringify({ sh: s.shows.history.length, v: s.videos.length, b: s.battles.history.length, a: s.awards.history.length }); });
   await ev(() => window.__rm.saveNow('test')); await page.reload(); await page.waitForSelector('#title:not(.hidden)');

@@ -8,7 +8,7 @@ const OUT = '/tmp/claude-0/s/276319733315/scratchpad/'; let fails = 0; const ok 
     const until = (f, a) => page.waitForFunction(f, a, { timeout: 15000 }).then(() => true).catch(() => false), press = (q) => dev === 'pc' ? page.click(q) : page.tap(q);
     await page.goto('http://localhost:8765/'); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForSelector('#title:not(.hidden)');
     await page.click('[data-slot="1"][data-do="new"]'); await page.fill('#f_artistName', 'M'); await page.evaluate(() => document.getElementById('cDone').click()); await page.waitForSelector('#hud:not(.hidden)'); await sleep(600);
-    await page.evaluate(() => { __rm.closePanel(); if (__rm.R.interior) __rm.exitInterior(); const s = __rm.game.state; s.intro.step = 7; s.intro.at = 'job'; s.intro.popped = { job: true }; __rm.R.cam.yaw = 0; });
+    await page.evaluate(() => { __rm.closePanel(); if (__rm.R.interior) __rm.exitInterior(); const s = __rm.game.state; s.intro.step = 3; s.intro.at = 'job'; s.intro.popped = { job: true }; __rm.R.cam.yaw = 0; });
     const gold = () => { let g = null; __rm.R.player.group || 0; const root = __rm.scene; root.traverse((o) => { if (o.isMesh && o.geometry.type === 'ShapeGeometry' && o.material.color.getHex() === 0xffd23f) g = o.parent; }); return g && { v: g.visible, x: g.position.x, z: g.position.z, r: g.rotation.y }; };
     const q = `(${gold})()`;
     ok(await until(`(() => { const g = ${q}; return g && g.v; })()`), `${dev}: gold ground arrow shows`);

@@ -6,16 +6,16 @@ import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { GEAR_PRICE as GEAR } from './music.js';
 
-let ctx = null, card = null, last = '', tick = 0, moved = 0, lastPos = null;
+let ctx = null, card = null, last = '', tick = 0;
 // On phones the card shrinks to one line; it opens for a few seconds whenever the tip changes, and a tap toggles it.
 let lastTitle = '', openUntil = 0, pinned = false;
 const phone = () => matchMedia('(max-width:760px)').matches;
 
 // ctx: { device(): 'kb'|'pad'|'touch', inInterior(), playerPos(), camYaw(), nearest(kind) -> {x,z}|null,
-//        cityName(), hasGear(), openHelp() }
+//        cityName(), hasGear(), canEat() }
 export function initIntro(c) {
   ctx = c;
-  bus.on('uiOpened', (what) => { const s = game.state; if (!s || !s.intro || s.intro.done) return; s.intro.seen ||= {}; s.intro.seen[what] = true; });
+  bus.on('uiOpened', (what) => { const s = game.state; if (!s || !s.intro) return; s.intro.seen ||= {}; s.intro.seen[what] = true; });
   bus.on('newDay', () => { const s = game.state; if (s && s.intro && !s.intro.done) { s.intro.seen ||= {}; if (STEPS[s.intro.step] && STEPS[s.intro.step].id === 'sleep') s.intro.seen.newDay = true; } });   // only a day ended on the last step counts
 }
 
@@ -33,7 +33,6 @@ const key = (k) => `<kbd>${K[k][ctx.device()]}</kbd>`;
 const songs = (s) => (s.music && s.music.songs) || [];
 const lastSong = (s) => songs(s).filter((x) => !x.releaseId).slice(-1)[0] || songs(s).slice(-1)[0];
 const wordsOf = (x) => (x.sections || []).reduce((n, sec) => n + (sec.bars || []).join(' ').split(/\s+/).filter(Boolean).length, 0);
-const dayIdx = () => Math.floor(game.state.calendar.minutes / 1440);
 
 // Device-aware phrasing: "Tap Music" on a phone, "Press N" on a keyboard, "Press X" on a controller.
 const touch = () => ctx.device() === 'touch';
@@ -43,67 +42,93 @@ const use = () => touch() ? `tap ${key('use')}` : `press ${key('use')}`;
 const tapB = (label) => `${touch() ? 'tap' : 'click'} <b>${label}</b>`;
 const TapB = (label) => `${touch() ? 'Tap' : 'Click'} <b>${label}</b>`;
 
+// Five things, one or two short sentences each. Everything else lives in the Game guide (MORE, below).
 export const STEPS = [
-  { id: 'move', title: 'Get moving',
-    text: () => ({ kb: 'Walk with <kbd>W A S D</kbd> and look around by dragging the mouse. Hold <kbd>Shift</kbd> to run.', pad: 'Walk with the <kbd>left stick</kbd> and look with the <kbd>right stick</kbd>. Click the left stick to run.', touch: 'Put your thumb on the <b>left half</b> of the screen and drag to walk. Drag on the <b>right half</b> to turn and look around.' })[ctx.device()],
-    done: (s) => moved > 2.5 || !!(s.stats && s.stats.metersWalked > 50) || !!(s.intro.seen && (s.intro.seen.music || s.intro.seen.phone)) || songs(s).length > 0 },
-  { id: 'write', title: 'Write your first song', text: (s) => { const x = s && lastSong(s);
-      if (!x) return `You're a rapper, so let's make a song. ${Open('music')} to open the Music screen, then ${tapB('New song')}.`;
-      if (!x.imported && !x.beatId) return `Every song needs a beat. On the song screen, ${tapB('Get a free beat')}. It's free and fits your genre. (Lost the screen? ${Open('music')}, then ${tapB('Open')} next to your song.)`;
-      const w = wordsOf(x); return `Now write the lyrics: <b>${w} of 75 words</b> so far. Type a line in each <b>Bar</b> box, or ${tapB('Write it for me')} if you see it to get an AI draft you can edit.`; },
-    done: (s) => songs(s).some((x) => x.imported || x.recorded || ((x.beatId) && ((x.lyrics && x.lyrics.words >= 75) || wordsOf(x) >= 75))) },
-  { id: 'record', title: 'Record your song',
-    text: () => ctx.hasGear() ? (ctx.inInterior() ? `Your home studio is on your desk. Walk to the gold ring and ${use()}. Your song opens. ${TapB('Record here')}. It's free and takes 3 hours.` : `Head home (follow the gold marker), walk to your desk and ${use()}, then ${tapB('Record here')}.`)
-      : ctx.inInterior() ? `To record at a studio, leave your apartment first: walk to the gold ring by your front door and ${use()}. (Or buy home studio gear for ${money(GEAR)}: ${open('music')} while you're home and ${tapB('Buy recording gear')}.)`
-      : `Walk to the gold beam: that's the recording studio (pink <b>R</b> on your map). At the door, ${use()}. Your song opens. ${TapB('Record here')}. It costs about $60 and takes 3 hours.`,
+  { id: 'write', title: 'Write a song', text: (s) => { const x = s && lastSong(s);
+      if (!x) return `${Open('music')}, then ${tapB('New song')}.`;
+      if (!x.imported && !x.beatId) return `${TapB('Get a free beat')}. (Closed it? ${Open('music')}, then ${tapB('Open')}.)`;
+      return `Fill in the bars: <b>${wordsOf(x)} of 75 words</b>. Stuck? ${TapB('Write it for me')}.`; },
+    done: (s) => songs(s).some((x) => x.imported || x.recorded || (x.beatId && ((x.lyrics && x.lyrics.words >= 75) || wordsOf(x) >= 75))) },
+  { id: 'record', title: 'Record it',
+    text: () => ctx.hasGear() ? (ctx.inInterior() ? `Go to your desk (gold ring), ${use()}, then ${tapB('Record here')}.` : `Go home (gold beam), then use your desk to record.`)
+      : ctx.inInterior() ? `Go out your front door (gold ring) and ${use()}. The studio is outside.`
+      : `Go to the studio (gold beam), ${use()}, then ${tapB('Record here')}. About $60.`,
     target: () => ctx.hasGear() ? ctx.nearest(ctx.inInterior() ? 'homestudio' : 'home') : ctx.nearest('studio'),
     done: (s) => songs(s).some((x) => x.recorded || x.imported),
-    popup: () => ctx.hasGear() ? null : ({ title: 'Where will you record?', html: `<p>Your song is written. Next you record it. There are two ways:</p>
-      <ul><li><b>Home studio: ${money(GEAR)}, one time.</b> A mic, an interface and a laptop on your desk. Record whenever you want for free. It sounds a little rougher.</li>
-      <li><b>City studio: about $60 each time.</b> It sounds cleaner, but you pay every session and have to walk or drive there.</li></ul>
-      <p>You have <b>${money(game.state.finances.cash)}</b>. Lots of artists start at home and pay for a studio on the songs that matter.</p>`,
-      buttons: [['gear', `Buy home studio (${money(GEAR)})`, true], ['studio', 'Go to a studio']],
-      pick: (v) => { if (v !== 'gear') return 'Walk out your front door, then follow the gold beam to the studio.'; const r = ctx.buyGear(); return r.ok ? 'Home studio set up on your desk. Walk to the gold ring to record.' : r.msg; } }) },
-  { id: 'release', title: 'Drop it', text: () => `Your song is recorded. Now put it out: ${open('music')}, then ${tapB('Release')} (a tab at the top). Leave the type on <b>Single</b>, tick the box next to your song, give it a title, and ${tapB('Release now')}. Promotion is optional.`,
+    popup: () => ctx.hasGear() ? null : ({ title: 'Where will you record?', html: `<p>You have <b>${money(game.state.finances.cash)}</b>.</p>
+      <ul><li><b>At home:</b> ${money(GEAR)} once, then it's free. Sounds rougher.</li><li><b>City studio:</b> about $60 each time. Sounds better.</li></ul>`,
+      buttons: [['studio', 'Go to a studio', true], ['gear', `Buy home gear (${money(GEAR)})`]],
+      pick: (v) => { if (v !== 'gear') return 'Head out your front door and follow the gold beam.'; const r = ctx.buyGear(); return r.ok ? 'Your gear is on your desk. Follow the gold ring.' : r.msg; } }) },
+  { id: 'release', title: 'Drop it', text: () => `${Open('music')}, ${tapB('Release')}, tick your song, then ${tapB('Release now')}.`,
     done: (s) => songs(s).some((x) => x.releaseId) },
-  { id: 'post', title: 'Tell the world', text: () => `Let people know it's out. ${Open('phone')}, then ${tapB('Clout')} (that's social media). Type anything in the big box and ${tapB('Post')}. Fans will start messaging you under <b>Messages</b>.`,
-    done: (s) => !!(s.social && s.social.posts && s.social.posts.length) },
-  { id: 'map', title: 'Check your map', text: () => `${Open('map')} to see the whole city. The letters show where things are: <b>R</b> studios, <b>J</b> jobs, <b>★</b> show stage, <b>♪</b> clubs, <b>H</b> home. The key is under the map. ${touch() ? 'Tap' : 'Click'} anywhere on it to drop your own pink <b>◆ marker</b> and follow the beam there.`,
-    done: (s) => !!s.intro.seen.map },
-  { id: 'rank', title: 'See where you stand', text: () => ({ kb: `Press <kbd>K</kbd> to open <b>Industry</b>.`, pad: `Press <kbd>Y</kbd> for your phone, then pick the <b>📊 Industry</b> app.`, touch: `Tap <kbd>Phone</kbd>, then the <b>📊 Industry</b> app. (There's also an <b>Industry</b> button at the top of the Music screen.)` })[ctx.device()] + ` It shows the charts and your rank among 12.56 million artists worldwide. Everyone else keeps making music too, so it changes every day.`,
-    done: (s) => !!s.intro.seen.industry },
-  { id: 'job', title: 'Get a day job', text: () => `Music won't pay rent yet. Walk to the gold beam (a blue <b>J</b> on your map) and ${use()} at the door, then ${tapB('Apply')}. Your first shift is the next workday.`,
-    target: () => ctx.nearest('work'), done: (s) => !!s.job,
-    popup: () => ({ title: 'Time to get a day job', html: `<p>Your song is out, but it won't pay the bills yet. <b>Rent comes out every Monday</b>, and food costs money too.</p>
-      <ul><li>Jobs are <b>Monday to Friday</b> with weekends off: restaurant 11 AM–4 PM, retail 9 AM–3 PM, delivery 10 AM–2 PM.</li>
-      <li>Apply at a blue <b>J</b>. Your <b>first shift is the next workday</b>, so the rest of today is yours.</li>
-      <li>Your schedule is in the <b>Work</b> app on your phone. You get a reminder an hour before each shift.</li>
-      <li>Miss 3 shifts in a row and you're fired.</li></ul><p>The gold beam marks the nearest job.</p>` }) },
-  { id: 'show', title: 'Book a show', text: () => `Time for a stage. Walk to the gold beam (the <b>★</b> on your map) and ${use()}. Next to <b>Open mic night</b>, ${tapB('Book')}. The date is on the listing: come back to this stage that night after 8 PM and ${use()} to perform. You'll find it under <b>Upcoming</b> too.`,
-    target: () => ctx.nearest('stage'), done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)) },
-  { id: 'sleep', title: 'End the day', text: () => ctx.inInterior() ? `Walk to the gold ring at your bed and ${use()} (<b>Sleep until morning</b>). Your song's first numbers come in overnight.` : `Your song's first numbers come in overnight. Follow the gold beam home, ${use()} at the door, then go to your bed and ${use()} to sleep.`,
+  { id: 'job', title: 'Get a job', text: () => `Rent is due every Monday. Go to the gold beam, ${use()}, then ${tapB('Apply')}.`,
+    target: () => ctx.nearest('work'), done: (s) => !!s.job },
+  { id: 'sleep', title: 'Go to sleep', text: () => ctx.inInterior() ? `Go to your bed (gold ring) and ${use()}. Your song's plays come in overnight.` : `Go home (gold beam) and use your bed. Your song's plays come in overnight.`,
     target: () => ctx.inInterior() ? ctx.nearest('sleep') || ctx.nearest('home') : ctx.nearest('home'), done: (s) => !!s.intro.seen.newDay },
-  { id: 'results', title: 'See how it did', text: (s) => songs(s).some((x) => x.stats && x.stats.day < dayIdx()) ? `Your first numbers are in! ${Open('music')}, ${tapB('Release')}, then ${tapB('Stats')} next to your single to see plays, likes and new fans. Your first song always gets a few hundred curious listeners. After that it's up to how good it is, promotion and timing.` : `Plays and likes are counted at midnight, so check back tomorrow: ${open('music')}, then ${tapB('Release')} → ${tapB('Stats')}.`,
-    done: (s) => !!s.intro.seen.results },
 ];
+// The rest of the basics: in the menu's Game guide, for when you want it.
+const MORE = () => [
+  ['Moving', { kb: 'Walk with <kbd>W A S D</kbd>, hold <kbd>Shift</kbd> to run, drag the mouse to look.', pad: 'Left stick walks (click it to run), right stick looks.', touch: 'Drag the left half of the screen to walk and the right half to look. Tap <kbd>Run</kbd> to run.' }[ctx.device()]],
+  ['Rings on the ground', `Red rings are doors you can go in: stand in one and ${use()}. The gold one is where your current tip wants you. With a gun out or cops after you, circles show how far people can see. <b>Red</b> around a cop means they see you.`],
+  ['Food and energy', `Buy food at a red <b>$</b> store and eat it from your <b>Bag</b>. Sleep in your bed to get energy back.`],
+  ['Map and fast travel', `${Open('map')}. Tap anywhere to drop a marker. Tap a pin with a gold ring to fast travel there.`],
+  ['See how a song did', `${Open('music')}, ${tapB('Release')}, then ${tapB('Stats')}. Plays are counted at midnight.`],
+  ['Social media', `${Open('phone')}, then ${tapB('Clout')}. Post, read messages and reply.`],
+  ['Charts and your rank', `${Open('phone')}, ${tapB('More')}, then ${tapB('Industry')}.`],
+  ['Shows', `Book one at the <b>★</b> on your map, then come back that night after 8 PM to perform.`],
+  ['Work', `Shifts are Monday to Friday. Your schedule is in the <b>Work</b> app on your phone. Miss 3 in a row and you're fired.`],
+  ['Beyond that', `Cars at <b>C</b>, gas at <b>G</b>, repairs at <b>M</b>, clubs at <b>♪</b>, rap battles at <b>B</b>. Labels, features, videos and tours are on your phone and in Music.`],
+];
+
+// Tips as you go: one short tip at a time, the first time it matters. `when` = time to show it, `done` = you've already got it.
+// urgent tips (food, sleep) may cut in during the five starter steps.
+const released = (s) => songs(s).some((x) => x.releaseId);
+const day = (s) => Math.floor(s.calendar.minutes / 1440);
+export const TIPS = [
+  { id: 'eat', urgent: true, title: 'Get some food', when: (s) => s.needs.hunger < 25, done: (s) => s.needs.hunger > 45,
+    text: () => ctx.canEat() ? `You're hungry. Open your <b>Bag</b> and eat something.` : `You're hungry. Buy food at a red <b>$</b> store, then eat it from your <b>Bag</b>.`, target: () => ctx.canEat() ? null : ctx.nearest('store') },
+  { id: 'rest', urgent: true, title: 'You\'re worn out', when: (s) => s.needs.energy < 15, done: (s) => s.needs.energy > 40,
+    text: () => `Sleep in your bed at home to get your energy back.`, target: () => ctx.inInterior() ? ctx.nearest('sleep') || ctx.nearest('home') : ctx.nearest('home') },
+  { id: 'stats', title: 'See how your song did', when: (s) => songs(s).some((x) => x.releaseId && x.stats && x.stats.total > 0), done: (s) => seen(s, 'results'),
+    text: () => `${Open('music')}, ${tapB('Release')}, then ${tapB('Stats')}.` },
+  { id: 'clout', title: 'Tell people about it', when: released, done: (s) => !!(s.social && s.social.posts && s.social.posts.length),
+    text: () => `${Open('phone')}, then ${tapB('Clout')}. Post something about your song.` },
+  { id: 'map', title: 'Get around faster', when: (s) => day(s) >= 1, done: (s) => seen(s, 'map'),
+    text: () => `${Open('map')}. Tap a pin with a gold ring to fast travel, or tap anywhere else to drop a marker.` },
+  { id: 'show', title: 'Play a show', when: (s) => released(s) && day(s) >= 2, done: (s) => !!(s.shows && ((s.shows.booked || []).length || (s.shows.history || []).length)),
+    text: () => `Go to the gold beam, ${use()}, and book <b>Open mic night</b>. Come back that night after 8 PM.`, target: () => ctx.nearest('stage') },
+  { id: 'rank', title: 'Check your rank', when: (s) => released(s) && day(s) >= 3, done: (s) => seen(s, 'industry'),
+    text: () => `${Open('phone')}, ${tapB('More')}, then ${tapB('Industry')}.` },
+];
+const seen = (s, k) => !!((s.intro && s.intro.seen) || {})[k];
+let tipGapUntil = 0;
+// The tip to show now, or null. A tip counts as learned once its thing is done or you tap Got it.
+function currentTip(s) {
+  const I = s.intro; if (I.tipsOff || I.skipped || I.finished) return null;
+  const got = I.tips ||= {};
+  const hot = TIPS.find((t) => t.urgent && !got[t.id] && t.when(s)); if (hot && I.tip !== hot.id && !(TIPS.find((t) => t.id === I.tip) || {}).urgent) I.tip = hot.id;   // hunger and sleep cut in
+  if (I.tip) { const t = TIPS.find((x) => x.id === I.tip); if (t && !got[t.id] && !t.done(s)) return I.done || t.urgent ? t : null; if (t) got[t.id] = true; I.tip = null; tipGapUntil = performance.now() + 20000; }
+  for (const t of TIPS) { if (got[t.id] || (!I.done && !t.urgent) || (!t.urgent && performance.now() < tipGapUntil)) continue; if (!t.when(s)) continue; if (t.done(s)) { got[t.id] = true; continue; } I.tip = t.id; return t; }
+  return null;
+}
 
 // While you're working (or your shift is about to start), the card coaches the shift instead of the next step.
 // ctx.work() → { kind, place, target, start, end } or null.
 function workTip() {
   const w = ctx.work && ctx.work(); if (!w) return null;
   const T = {
-    soon: ['Head to work', `Your shift at <b>${w.place}</b> starts at <b>${w.start}</b>. Follow the gold marker and be there on time. The next step of the intro will wait.`],
-    clockin: ['Clock in', `Your shift at <b>${w.place}</b> has started. Walk up to the door and press ${key('use')}, then tap <b>Clock in</b>. You can be up to an hour late, but it hurts your rating.`],
-    minigame: ['On the clock', `Work the shift: follow the instructions on screen. When it's over you get paid and the intro picks back up.`],
-    getvan: ['Get in the work van', `The white company van is parked out front. Walk up to it and press ${key('use')} to get in.`],
-    drive: ['Make your deliveries', `Drive to the <b>orange beam</b>. Park close, get out (${key('use')}), and walk up to the door to drop the package before the timer runs out. Your shift ends at <b>${w.end}</b>.`],
-    unload: ['Find the package', `This stop needs package <b>#${w.pkg}</b>. Walk to the <b>back of the van</b> and press ${key('use')} to open it. ${w.holding != null ? `You're holding #${w.holding}: put it down in the van first. ` : ''}Find the box with #${w.pkg} on its label and tap it to lift it (if another box is on top, move that one first), then take it.`],
-    drop: ['Drop the package', `Carry package <b>#${w.pkg}</b> to the door under the orange beam and press ${key('use')} to deliver it.`],
-    backinvan: ['Get back in the van', `Walk back to the work van and press ${key('use')} to get in. ${w.returning ? 'Your shift is over: the van goes back to the depot.' : 'Your next drop is waiting.'}`],
-    return: ['Return the van', `Your shift is over. Drive the van back to <b>${w.place}</b> (blue beam) and park it out front to clock out and get paid.${w.called ? ' Your manager already called — hurry.' : ''}`],
+    soon: ['Head to work', `Your shift at <b>${w.place}</b> starts at <b>${w.start}</b>. Follow the gold beam.`],
+    clockin: ['Clock in', `Your shift at <b>${w.place}</b> has started. At the door, ${use()}, then ${tapB('Clock in')}.`],
+    minigame: ['On the clock', `Follow the instructions on screen. You get paid at the end.`],
+    getvan: ['Get in the work van', `It's the white van out front. Walk up and ${use()}.`],
+    drive: ['Make your deliveries', `Drive to the <b>orange beam</b>, park, and ${use()} to get out. Your shift ends at <b>${w.end}</b>.`],
+    unload: ['Find the package', `${w.holding != null ? `You're holding #${w.holding}: put it back first. ` : ''}Go to the <b>back of the van</b>, ${use()}, and take package <b>#${w.pkg}</b>.`],
+    drop: ['Drop the package', `Take package <b>#${w.pkg}</b> to the door at the orange beam and ${use()}.`],
+    backinvan: ['Get back in the van', w.returning ? `Your shift is over. The van goes back to the depot.` : `Your next drop is waiting.`],
+    return: ['Return the van', `Park it at <b>${w.place}</b> (blue beam) to clock out and get paid.${w.called ? ' Your manager already called, so hurry.' : ''}`],
   }[w.kind];
   const van = w.vanAway != null && ['drop', 'drive', 'unload'].includes(w.kind) ? `<span class="iVan">🚐 ${w.vanAway} m</span>` : '';
-  return T && { title: T[0], text: T[1] + (w.vanAway != null ? ` Your van is <b>${w.vanAway} m</b> away (the white car on your map).` : ''), target: w.target, timer: (w.timer || '') + van };
+  return T && { title: T[0], text: T[1] + (w.vanAway != null ? ` Van: <b>${w.vanAway} m</b> away (white car on your map).` : ''), target: w.target, timer: (w.timer || '') + van };
 }
 function ensureCard() {
   if (card) return card;
@@ -111,10 +136,11 @@ function ensureCard() {
   card.addEventListener('click', (e) => {
     const b = e.target.closest('button'), s = game.state;
     if (!b) { if (phone()) { pinned = !el().classList.contains('compact') ? false : true; openUntil = 0; render(true); } return; }
-    if (b.dataset.i === 'skip') { if (s.intro.confirmSkip) { s.intro.done = true; s.intro.skipped = true; render(true); } else { s.intro.confirmSkip = true; render(true); } }
+    if (b.dataset.i === 'skip') { if (s.intro.confirmSkip) { s.intro.done = true; s.intro.skipped = true; s.intro.tipsOff = true; render(true); } else { s.intro.confirmSkip = true; render(true); } }
     if (b.dataset.i === 'noskip') { s.intro.confirmSkip = false; render(true); }
     if (b.dataset.i === 'marker') { s.intro.markerOff = !s.intro.markerOff; bus.emit('toast', s.intro.markerOff ? 'Quest marker off. Turn it back on from the tip card.' : 'Quest marker on. Follow the gold arrow.'); render(true); }
-    if (b.dataset.i === 'help') ctx.openHelp();
+    if (b.dataset.i === 'gottip') { (s.intro.tips ||= {})[s.intro.tip] = true; render(true); }
+    if (b.dataset.i === 'tipsoff') { s.intro.tipsOff = true; bus.emit('toast', 'Tips off. The Game guide in the menu has them all.'); render(true); }
     if (b.dataset.i === 'finish') { s.intro.finished = false; render(true); }
   });
   document.getElementById('hud').appendChild(card);
@@ -132,18 +158,18 @@ function arrow(t) {
 const el = () => card;
 function render(force) {
   const s = game.state, el = ensureCard();
-  if (!s || !s.intro || (s.intro.done && !s.intro.finished)) { el.classList.add('hidden'); return; }
+  if (!s || !s.intro || (s.intro.done && !s.intro.finished && !workTip() && !currentTip(s))) { el.classList.add('hidden'); document.body.classList.remove('introDock', 'introwork'); return; }
   let html;
   if (s.intro.finished) {
-    html = `<div class="iHead"><b>That's the basics</b></div><p>You're on your own now. A few more things to try: buy a car at a <b>C</b> dealership, meet people and date through your contacts, hit the <b>♪</b> clubs and parties, sign with a label, shoot music videos, and battle at the <b>B</b>.</p><p class="iSmall">Open the menu (${key('menu')}) → <b>Game guide</b> any time to read these tips again.</p><div class="iRow"><button data-i="finish" class="gold">Got it</button></div>`;
+    html = `<div class="iHead"><b>That's the basics</b></div><p>Keep making music and show up to work. I'll give you a quick tip when something new comes up.</p><div class="iRow"><button data-i="finish" class="gold">Got it</button></div>`;
   } else {
-    const wt = workTip(), st = STEPS[s.intro.step];
+    const wt = workTip(), tip = !wt && currentTip(s), st = tip || STEPS[s.intro.step];
     const title = wt ? wt.title : st.title;
     if (title !== lastTitle) { lastTitle = title; openUntil = performance.now() + 7000; pinned = false; }
     const mk = `<button data-i="marker" class="iLink">${s.intro.markerOff ? 'Show marker' : 'Hide marker'}</button>`;
     html = wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>${wt.target ? `<div class="iRow">${mk}</div>` : ''}`
-      : `<div class="iHead"><span class="iNum">${s.intro.step + 1}/${STEPS.length}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text(s)}</p>
-      ${s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : `<div class="iRow">${st.target ? mk : ''}<button data-i="help" class="iLink">All tips</button><button data-i="skip" class="iLink">Skip intro</button></div>`}`;
+      : `<div class="iHead"><span class="iNum">${tip ? 'Tip' : `${s.intro.step + 1}/${STEPS.length}`}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text(s)}</p>
+      ${tip ? `<div class="iRow">${st.target && st.target() ? mk : ''}<button data-i="gottip" class="iLink">Got it</button><button data-i="tipsoff" class="iLink">No more tips</button></div>` : s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : `<div class="iRow">${st.target ? mk : ''}<button data-i="skip" class="iLink">Skip intro</button></div>`}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
   // With a menu open (Music, Phone…), the tip docks at the top of the screen above it, so you can read it while you follow it.
@@ -161,8 +187,6 @@ function render(force) {
 // Called every frame from the game loop.
 export function updateIntro(dt) {
   const s = game.state; if (!ctx || !s || !s.intro) { if (card) { card.classList.add('hidden'); document.body.classList.remove('introDock'); } return; }
-  const p = ctx.playerPos();
-  if (p && lastPos) moved += Math.min(2, Math.hypot(p.x - lastPos.x, p.z - lastPos.z)); lastPos = p ? { x: p.x, z: p.z } : null;
   tick += dt; if (tick < 0.25) return; tick = 0;
   if (!s.intro.done) {
     // The steps were reordered (music first): older saves re-check from the top, and finished steps tick off on their own.
@@ -174,7 +198,7 @@ export function updateIntro(dt) {
     else if (!STEPS[s.intro.step] || STEPS[s.intro.step].id !== s.intro.at) { s.intro.step = Math.max(0, STEPS.findIndex((x) => x.id === s.intro.at)); quiet = true; }
     let guard = 0;
     while (s.intro.step < STEPS.length && STEPS[s.intro.step].done(s) && guard++ < STEPS.length) {
-      s.intro.step++; moved = 0;
+      s.intro.step++;
       if (!quiet) bus.emit('toast', s.intro.step < STEPS.length ? `✔ ${STEPS[s.intro.step - 1].title}` : '✔ Intro complete');
     }
     // Some steps open with a popup the first time you reach them.
@@ -187,14 +211,14 @@ export function updateIntro(dt) {
 
 // The current target for the minimap marker, or null.
 export function introTarget() {
-  const s = game.state; if (!ctx || !s || !s.intro || s.intro.done || s.intro.markerOff) return null;   // the player can switch the gold marker off
+  const s = game.state; if (!ctx || !s || !s.intro || s.intro.markerOff) return null;   // the player can switch the gold marker off
   const wt = workTip(); if (wt) return wt.target || null;
-  const st = STEPS[s.intro.step]; return st && st.target ? st.target() : null;
+  const st = currentTip(s) || (s.intro.done ? null : STEPS[s.intro.step]); return st && st.target ? st.target() : null;
 }
 
-// The help page: every step's tip, for the Game guide in the menu.
+// The help page in the menu: the five starter steps in one line, then short how-tos.
 export function guideHtml() {
-  return `<h2>Game guide</h2><div class="list">${STEPS.map((st) => `<div class="item col"><div><b>${st.title}</b><small>${st.text(game.state)}</small></div></div>`).join('')}
-    <div class="item col"><div><b>Beyond the basics</b><small>Cars at <b>C</b> dealerships, gas at <b>G</b>, fixes at <b>M</b>. Meet people on the street and keep in touch through your phone. Clubs and parties are <b>♪</b>. Labels, features, producers, music videos and tours are all in the studio app. Rap battles are at the <b>B</b>.</small></div></div></div>`;
+  const row = ([t, x]) => `<div class="item col"><div><b>${t}</b><small>${x}</small></div></div>`;
+  return `<h2>Game guide</h2><div class="list">${[['Making music', `Write a song, record it at a studio (<b>R</b>) or on your own gear, then release it. ${Open('music')} to do all of it.`], ['Get a job', `Apply at a blue <b>J</b> on your map.`], ...MORE()].map(row).join('')}</div>`;
 }
 export function restartIntro() { const s = game.state; startIntro(s); s.intro.step = 0; }

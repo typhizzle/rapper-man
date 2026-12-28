@@ -43,6 +43,8 @@ const APPS = [
   ['homes', 'Homes', '🏠'], ['biz', 'Business', '🏪'], ['travel', 'Travel', '✈️'], ['family', 'Family', '👶'],
   ['garage', 'Garage', '🚗'], ['shows', 'Shows', '🎤'], ['videos', 'Videos', '🎬'], ['awards', 'Awards', '🏆'],
 ];
+// What a new player needs; everything else is under More.
+const MAIN_APPS = ['work', 'clout', 'shows', 'contacts', 'bank', 'homes'];
 export function openPhone(app = 'home', arg) {
   bus.emit('uiOpened', 'phone');
   const s = game.state; rel.ensureSocial(s);
@@ -55,6 +57,7 @@ export function openPhone(app = 'home', arg) {
     if (act === 'app' && ds.app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
     if (act === 'app' && ds.app === 'videos') return stage.openVideos();
     if (act === 'app' && ds.app === 'awards') return stage.openAwards();
+    if (act === 'moreapps') { document.querySelector('.phone .apps').classList.add('all'); return; }
     if (act === 'app') return openPhone(ds.app, ds.arg);
     if (act === 'ext') { closePanel(); return ctx[ds.fn] && ctx[ds.fn](); }
     v.on && v.on(act, ds, el);
@@ -63,8 +66,8 @@ export function openPhone(app = 'home', arg) {
 function phoneHome() {
   const s = game.state, p = rel.partner();
   return { html: `<h2>📱 Phone</h2><p class="muted">${cal.formatDate()} · ${cal.formatTime ? cal.formatTime() : ''} · ${money(s.finances.cash)}${p ? ` · ❤ ${esc(p.name)}` : ''}</p>
-    <div class="apps">${APPS.map(([id, n, i]) => `<button class="appbtn" data-action="app" data-app="${id}"><span>${i}</span>${n}${id === 'calendar' && night.invitedTonight() ? ' •' : ''}${id === 'clout' && inbox.unread() ? ` <b class="badge">${inbox.unread()}</b>` : ''}</button>`).join('')}
-    <button class="appbtn" data-action="ext" data-fn="music"><span>🎙️</span>Music</button><button class="appbtn" data-action="ext" data-fn="industry"><span>📊</span>Industry</button></div>
+    <div class="apps">${[...APPS].sort((a, b) => MAIN_APPS.includes(b[0]) - MAIN_APPS.includes(a[0])).map(([id, n, i]) => `<button class="appbtn${MAIN_APPS.includes(id) ? '' : ' more'}" data-action="app" data-app="${id}"><span>${i}</span>${n}${id === 'calendar' && night.invitedTonight() ? ' •' : ''}${id === 'clout' && inbox.unread() ? ` <b class="badge">${inbox.unread()}</b>` : ''}</button>`).join('')}
+    <button class="appbtn first" data-action="ext" data-fn="music"><span>🎙️</span>Music</button><button class="appbtn more" data-action="ext" data-fn="industry"><span>📊</span>Industry</button><button class="appbtn moretoggle" data-action="moreapps"><span>⋯</span>More</button></div>
     <div class="row"><button class="ghost" data-action="close">Put phone away</button></div>` };
 }
 

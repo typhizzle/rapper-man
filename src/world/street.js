@@ -18,9 +18,10 @@ import { defaultAppearance } from '../core/state.js';
 import { celebCitizen, pickCelebs } from '../systems/nightlife.js';
 import * as ind from '../industry/industry.js';
 import { roadLine } from './city.js';
-import { N } from '../data/districts.js';
+import { N, blockCenter } from '../data/districts.js';
+import { loopPos } from '../npc/pedestrians.js';
 
-export const COP_SIGHT = 38, CIV_SIGHT = 22;
+export const COP_SIGHT = 20, CIV_SIGHT = 14;
 let ctx = null, ringPool = [], ringGeo = null, heldId = null, held = null;
 const S = { fireCd: 0, aimK: 0, lastShot: -99, incident: 0, eventCd: 60 * 6, arrestT: 0, downT: 0, hurtFx: 0, posts: [], copsSee: false, nextPostCheck: 0, warnedArrest: 0, robCd: 0, targetPed: null, muggerWarned: false };
 const $ = (id) => document.getElementById(id);
@@ -187,16 +188,35 @@ function celebAI(dt, p, d) {
   p.t -= dt; if (p.t <= 0) { p.dirA += (Math.random() - 0.5) * 1.2; p.t = 4 + Math.random() * 5; }
   const sp = moveNpc(p, Math.sin(p.dirA), Math.cos(p.dirA), 1.3, dt); if (sp < 0.5) p.dirA += Math.PI * 0.5; p.ry = p.dirA; place(p); p.avatar.userData.animate(dt, sp);
 }
+// Off duty from chasing: stroll the sidewalk around the block like anyone else, stopping now and then.
+function patrol(dt, p) {
+  if (!p.route) {
+    let best = null;
+    for (let bx = 0; bx < N; bx++) for (let bz = 0; bz < N; bz++) { const b = blockCenter(bx, bz), q = Math.hypot(b.x - p.x, b.z - p.z); if (!best || q < best.q) best = { q, cx: b.x, cz: b.z }; }
+    let s = 0, bd = 1e9; for (let k = 0; k < 600; k += 3) { const l = loopPos(best.cx, best.cz, k), q = Math.hypot(l.x - p.x, l.z - p.z); if (q < bd) { bd = q; s = k; } }
+    p.route = { cx: best.cx, cz: best.cz, s, dir: Math.random() < 0.5 ? 1 : -1, on: false, t: 6 + Math.random() * 15, rest: 0, join: 0 };
+  }
+  const r = p.route, at = () => { const l = loopPos(r.cx, r.cz, r.s); return { ...l, x: l.x - l.dz * 0.9 * r.dir, z: l.z + l.dx * 0.9 * r.dir }; };
+  let sp = 0;
+  if (!r.on) {   // walk over to the sidewalk first
+    const l = at(), q = Math.hypot(l.x - p.x, l.z - p.z); r.join += dt;
+    if (q < 0.5 || r.join > 12) r.on = true; else { sp = moveNpc(p, l.x - p.x, l.z - p.z, 1.4, dt); face(p, l.x, l.z, dt); }
+  } else if (r.rest > 0) r.rest -= dt;
+  else {
+    r.t -= dt; if (r.t <= 0) { r.t = 8 + Math.random() * 18; if (Math.random() < 0.25) r.rest = 2 + Math.random() * 4; }
+    r.s += r.dir * 1.35 * dt; sp = 1.35; const l = at(), gx = l.x - p.x, gz = l.z - p.z, g = Math.hypot(gx, gz), k = g > 0 ? Math.min(1, 2.4 * dt / g) : 0; p.x += gx * k; p.z += gz * k; face(p, p.x + l.dx * r.dir, p.z + l.dz * r.dir, dt);   // glide round corners
+  }
+  place(p); p.avatar.userData.animate(dt, sp);
+}
 function copAI(dt, p, d) {
   if (!alive(p)) return lying(p, dt);
   const pl = ctx.R.player.pos, P = p.avatar.userData.pose, W = crime.wanted();
   if (p.mode === 'post' && W === 0) {
-    // standing post: slowly scan the area
-    p.t -= dt; if (p.t <= 0) { p.look = (p.look || 0) + (Math.random() - 0.5) * 2.4; p.t = 3 + Math.random() * 4; }
-    face(p, p.x + Math.sin(p.look || 0), p.z + Math.cos(p.look || 0), dt, 1.5); place(p); P.aim = 0; p.avatar.userData.animate(dt, 0);
+    P.aim = 0; patrol(dt, p);
     if (crime.ensureCrime().warrant && d < 16 && los(p.x, p.z, pl.x, pl.z)) { crime.raiseWanted(1); ctx.toast('A cop recognized you. There\'s a warrant out for you!', 3500); }
     return;
   }
+  p.route = null;
   if (W === 0 && !S.downed) { p.mode = 'post'; return; }
   const see = d < 60 && los(p.x, p.z, pl.x, pl.z);
   const lethal = W >= 3 || S.shotCopT > 0;
@@ -219,10 +239,11 @@ function updateRings() {
   let i = 0; S.copsSee = false;
   for (const p of peds()) {
     if (!alive(p)) continue;
-    const isCop = !!p.cop; if (!isCop && (!showCiv || p.hostile || p.celeb)) continue;
+    const isCop = !!p.cop, show = showCiv && !p.hostile && !p.celeb;   // no rings on anyone until you're up to something
     const d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d > (isCop ? 125 : 40)) continue;
     const rr = isCop ? COP_SIGHT : CIV_SIGHT, sees = d < rr && los(p.x, p.z, pl.x, pl.z);
     if (isCop && sees) S.copsSee = true;
+    if (!show) continue;
     const m = ring(i++); m.visible = true; m.position.set(p.x, ctx.R.world.groundY(p.x, p.z) + 0.06, p.z); m.scale.setScalar(rr);
     const col = sees ? (isCop ? 0xff3b3b : 0xff8a3b) : isCop ? 0x5aa0ff : 0xd8d8d8;
     m.material.color.setHex(col); m.material.opacity = sees ? 0.85 : isCop ? 0.55 : 0.35; m.children[0].material.color.setHex(col);
@@ -527,12 +548,12 @@ bus.on('pedHit', ({ ped, speed }) => {
   if (kill && ped.celeb && ped.c.artistId != null) ind.killArtist(ped.c.artistId, 'a car crash');
   panic(pl.x, pl.z);
 });
-// minimap: police as blue dots with their sight radius
+// minimap: police only show once they're after you
 export function mapDots() {
   const out = [];
   for (const p of peds()) {
     if (!alive(p)) continue;
-    if (p.cop) out.push({ x: p.x, z: p.z, color: '#5aa0ff', r: 5, ring: COP_SIGHT, ringColor: crime.wanted() ? 'rgba(255,80,80,.9)' : 'rgba(90,160,255,.8)', ringFill: crime.wanted() ? 'rgba(255,80,80,.12)' : 'rgba(90,160,255,.1)', edge: crime.wanted() > 0 });
+    if (p.cop) { if (crime.wanted() > 0) out.push({ x: p.x, z: p.z, color: '#5aa0ff', r: 5, ring: COP_SIGHT, ringColor: 'rgba(255,80,80,.9)', ringFill: 'rgba(255,80,80,.12)', edge: true }); }
     else if (p.hostile) out.push({ x: p.x, z: p.z, color: '#ff3b3b', r: 5, edge: true });
     else if (p.celeb) out.push({ x: p.x, z: p.z, color: '#ffd23f', r: 6, label: '★' });
   }

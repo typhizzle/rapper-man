@@ -85,7 +85,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('posted', await ev(() => window.__rm.game.state.social.posts.length) === 1, String(await ev(() => window.__rm.game.state.social.posts[0]?.likes)));
   await page.screenshot({ path: OUT + '/65-clout.png' });
   // Business
-  await page.click('[data-app="home"]'); await sleep(200); await page.click('[data-app="biz"]'); await sleep(300);
+  await page.click('[data-app="home"]'); await sleep(200); await page.click('[data-action=\"moreapps\"]'); await page.click('[data-app=\"biz\"]'); await sleep(300);
   await page.click('[data-action="buyb"][data-type="foodtruck"]'); await sleep(300);
   ok('bought business', await ev(() => window.__rm.game.state.businesses[0]?.name) === 'Test Trucks');
   await page.keyboard.press('Escape');
@@ -103,7 +103,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const wk = await ev(() => ({ biz: window.__rm.game.state.businesses[0].lastWeek, ledger: window.__rm.game.state.finances.ledger.slice(-8).map((l) => l.label + ' ' + Math.round(l.amount)) }));
   ok('business weekly P&L', !!wk.biz, JSON.stringify(wk.biz)); console.log('  ledger:', wk.ledger.join(' | '));
   // Travel to Atlanta
-  await page.keyboard.press('KeyP'); await sleep(200); await page.click('[data-app="travel"]'); await sleep(200);
+  await page.keyboard.press('KeyP'); await sleep(200); await page.click('[data-action=\"moreapps\"]'); await page.click('[data-app=\"travel\"]'); await sleep(200);
   await page.click('[data-action="fly"][data-c="atlanta"]'); await sleep(2500);
   ok('travelled to Atlanta', await ev(() => window.__rm.game.state.cityId === 'atlanta' && window.__rm.R.theme.name === 'Atlanta'));
   ok('no home door in Atlanta', await ev(() => !window.__rm.R.city.interactables.some((i) => i.mine)));

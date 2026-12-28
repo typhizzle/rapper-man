@@ -593,12 +593,11 @@ function updateBeacon(dt) {
 }
 function showWelcome(s) {
   const dev = input.device === 'gamepad' ? 'pad' : isTouch ? 'touch' : 'kb';
-  const btn = { kb: 'keyboard keys', pad: 'controller buttons', touch: 'on-screen buttons' }[dev];
+  const move = { kb: 'Walk with <b>W A S D</b> and hold <b>Shift</b> to run. Drag the mouse to look around.', pad: 'Walk with the <b>left stick</b>, look with the <b>right stick</b>.', touch: 'Drag the <b>left side</b> of the screen to walk. Drag the <b>right side</b> to look around.' }[dev];
   openPanel(`<h2>Welcome to ${esc(CITIES[s.cityId].name)}, ${esc(s.player.artistName)}</h2>
-    <p>Nobody knows your name yet. You've got ${money(s.finances.cash)}, a ${esc((HOMES[s.home.type] || HOMES.apartment).name.toLowerCase())} in ${esc(R.theme.districts[(HOMES[s.home.type] || HOMES.apartment).district])}, and rent due every Monday.</p>
-    <p>The next few minutes walk you through the basics, one thing at a time: writing your first song, recording it, dropping it, getting heard, then a day job to pay the bills and your first show.</p>
-    <p><b>How the tips work:</b> a gold tip card (${dev === 'touch' ? 'at the top of the screen' : 'top right'}) tells you the one thing to do next. When you've done it, it moves on by itself. When you need to go somewhere, a <b>gold beam</b> marks the spot, an arrow and distance show which way, and a gold <b>!</b> shows on your minimap.</p>
-    <p class="hint">Tips use the ${btn}. You can skip the intro from the tip card, and reread every tip later from the menu → Game guide.</p>
+    <p>Nobody knows your name yet, and you've got ${money(s.finances.cash)}. Let's make your first song.</p>
+    <p>${move}</p>
+    <p>The <b>gold card</b> tells you what to do next. The <b>gold beam</b> shows you where. <b>Red rings</b> are doors you can go in.</p>
     <div class="row"><button class="gold" data-action="close">Let's go</button></div>`, (a) => { if (a === 'close') closePanel(); });
 }
 intro.initIntro({
@@ -610,7 +609,7 @@ intro.initIntro({
     if (!R.city || !R.player) return null; const p = (R.interior ? game.state.player.cityPos : null) || R.player.pos; let best = null, bd = Infinity;
     for (const i of R.city.interactables) { const ok = kind === 'home' ? ((i.target === 'home' || i.target === 'prop') && i.mine) : i.target === kind; if (!ok) continue; const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < bd) { bd = d; best = i; } }
     return best ? { x: best.x, z: best.z } : null; },
-  openHelp: () => openMenu('guide'),
+  canEat: () => STORE_ITEMS.some((i) => i.hunger && game.state.inventory[i.id] > 0),
   work: () => workGuide(),
   busy: () => panelOpen() || miniOpen() || stageOpen() || cargoOpen() || dialogOpen() || drive.driving(),
   popup: (title, html, buttons, onPick) => openPanel(`<div class="howto"><h2>${esc(title)}</h2>${html}<div class="row">${buttons ? buttons.map(([k, label, gold]) => `<button class="${gold ? 'gold' : ''}" data-action="ipick" data-v="${k}">${label}</button>`).join('') : '<button class="gold" data-action="close">Got it</button>'}</div></div>`,

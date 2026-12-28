@@ -20,9 +20,9 @@ const OUT = '/tmp/claude-0/s/276319733315/scratchpad/'; let fails = 0; const ok 
     // the reported save: step 8, song written but never recorded
     await page.evaluate(() => { const s = __rm.game.state; s.music.songs = [{ id: 's1', title: 'T', genre: 'emo', beatId: 'b', sections: [{ type: 'verse', bars: Array(16).fill('one two three four five six') }] }]; s.stats.metersWalked = 800; s.social = s.social || {}; s.social.posts = [{ text: 'x', comments: [] }];
       s.intro = { step: 8, done: false, skipped: false, seen: { map: true, music: true, phone: true, industry: true }, v2: true }; }); await page.waitForFunction(() => __rm.game.state.intro.at === 'record', null, { timeout: 15000 }).catch(() => {});
-    const st = await page.evaluate(() => ({ at: __rm.game.state.intro.at, step: __rm.game.state.intro.step })); ok(st.at === 'record' && st.step === 2, `${dev}: skipped save goes back to recording (${JSON.stringify(st)})`);
-    await page.evaluate(() => { __rm.game.state.intro.step = 7; }); await page.waitForFunction(() => __rm.game.state.intro.step === 2, null, { timeout: 15000 }).catch(() => {});
-    ok(await page.evaluate(() => __rm.game.state.intro.step) === 2, `${dev}: a wrong step number is corrected by name`);
+    const st = await page.evaluate(() => ({ at: __rm.game.state.intro.at, step: __rm.game.state.intro.step })); ok(st.at === 'record' && st.step === 1, `${dev}: skipped save goes back to recording (${JSON.stringify(st)})`);
+    await page.evaluate(() => { __rm.game.state.intro.step = 7; }); await page.waitForFunction(() => __rm.game.state.intro.step === 1, null, { timeout: 15000 }).catch(() => {});
+    ok(await page.evaluate(() => __rm.game.state.intro.step) === 1, `${dev}: a wrong step number is corrected by name`);
     ok(!errs.length, `${dev}: no errors ${errs.join('|')}`); await ctx.close();
   }
   await b.close(); console.log(fails ? `MARKER-DIR ${fails} FAILED` : 'MARKER-DIR DONE');
