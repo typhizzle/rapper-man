@@ -21,7 +21,7 @@ import { roadLine } from './city.js';
 import { N, blockCenter } from '../data/districts.js';
 import { loopPos } from '../npc/pedestrians.js';
 
-export const COP_SIGHT = 20, CIV_SIGHT = 14;
+export const COP_SIGHT = 16, CIV_SIGHT = 12;
 let ctx = null, ringPool = [], ringGeo = null, heldId = null, held = null;
 const S = { fireCd: 0, aimK: 0, lastShot: -99, incident: 0, eventCd: 60 * 6, arrestT: 0, downT: 0, hurtFx: 0, posts: [], copsSee: false, nextPostCheck: 0, warnedArrest: 0, robCd: 0, targetPed: null, muggerWarned: false };
 const $ = (id) => document.getElementById(id);
