@@ -12,6 +12,7 @@ export function setSlot(n) { slot = SLOTS.includes(n) ? n : 1; lastJson = ''; }
 const LS_KEY_OF = (n) => `rapperman.save.slot${n}`;
 const LS_PREV_OF = (n) => `rapperman.save.slot${n}.prev`;        // last copy before the current one
 const LS_REPLACED_OF = (n) => (n === 1 ? 'rapperman.save.replaced' : `rapperman.save.slot${n}.replaced`); // save that "New career" replaced
+const LS_DELETED_OF = (n) => `rapperman.save.slot${n}.deleted`;   // when this slot was deleted: older copies of it are ignored
 const IDB_NAME = 'rapperman', IDB_STORE = 'saves', IDB_KEY_OF = (n) => `slot${n}`;
 
 let idbP = null;
@@ -79,7 +80,8 @@ export const status = { lastSave: 0, foundOnLoad: null, sources: [], local: fals
 // Gather every copy, return the newest valid one.
 export async function findBestSave({ waitCloud = false, slot: n = slot } = {}) {
   const cands = [];
-  const add = (src, json) => { const s = parse(json); if (s) cands.push({ src, s }); };
+  const gone = Number(lsGet(LS_DELETED_OF(n))) || 0;
+  const add = (src, json) => { const s = parse(json); if (s && !(gone && (s.savedAt || 0) <= gone)) cands.push({ src, s }); };
   add('local', lsGet(LS_KEY_OF(n)));
   add('local-prev', lsGet(LS_PREV_OF(n)));
   add('mirror', await idbGet(IDB_KEY_OF(n)));
@@ -132,6 +134,16 @@ export function archiveCurrentSave() {
   const cur = lsGet(LS_KEY_OF(slot));
   if (cur) lsSet(LS_REPLACED_OF(slot), cur);
   try { localStorage.removeItem(LS_PREV_OF(slot)); } catch {}
+}
+
+export function isDeleted(n, s) { const g = Number(lsGet(LS_DELETED_OF(n))) || 0; return !!g && (s.savedAt || 0) <= g; }
+// Delete a slot everywhere: both device copies and the private cloud copy.
+export async function deleteSlot(n) {
+  lsSet(LS_DELETED_OF(n), String(Date.now()));
+  for (const k of [LS_KEY_OF(n), LS_PREV_OF(n), LS_REPLACED_OF(n)]) { try { localStorage.removeItem(k); } catch {} }
+  const d = await idb(); if (d) await new Promise((res) => { try { const t = d.transaction(IDB_STORE, 'readwrite'); t.objectStore(IDB_STORE).delete(IDB_KEY_OF(n)); t.oncomplete = t.onerror = () => res(); } catch { res(); } });
+  if (!cloud) await initCloud();
+  if (cloud) { try { await cloud.doc(n).delete(); } catch (e) { console.warn('cloud copy not deleted', e); } }
 }
 
 export function exportSaveText() { return game.state ? JSON.stringify(game.state) : ''; }

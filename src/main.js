@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { game, newGameState } from './core/state.js';
 import { bus } from './core/events.js';
-import { findBestSave, listSlots, SLOTS, setSlot, currentSlot, saveNow, startAutosave, status as saveStatus, archiveCurrentSave, exportSaveText, importSaveText, snapshotForHot } from './systems/save.js';
+import { findBestSave, listSlots, SLOTS, setSlot, currentSlot, saveNow, startAutosave, status as saveStatus, archiveCurrentSave, exportSaveText, importSaveText, snapshotForHot, deleteSlot, isDeleted } from './systems/save.js';
 import * as cal from './systems/calendar.js';
 import { transact, spend, money } from './systems/economy.js';
 import { restore, sprintAllowed } from './systems/needs.js';
@@ -141,7 +141,7 @@ async function showTitle() {
   // private cloud copies (when hosted with storage) can arrive later; use any that are newer
   listSlots({ waitCloud: true }).then((all) => {
     if (R.mode !== 'title') return; let changed = false;
-    for (const n of SLOTS) { const b = all[n]; if (b && (!slotSaves[n] || b.s.savedAt > slotSaves[n].s.savedAt)) { slotSaves[n] = b; changed = true; } }
+    for (const n of SLOTS) { const b = all[n]; if (b && !isDeleted(n, b.s) && (!slotSaves[n] || b.s.savedAt > slotSaves[n].s.savedAt)) { slotSaves[n] = b; changed = true; } }
     if (changed) renderSlots();
   }).catch(() => {});
 }
@@ -157,7 +157,7 @@ function renderSlots() {
     const b = slotSaves[n];
     if (!b) return `<div class="slot"><div class="n">${n}</div><div><b>Empty slot</b><small>Start a new career here.</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="new">New career</button></div></div>`;
     const replacing = armed.n === n && Date.now() - armed.t < 4000;
-    return `<div class="slot"><div class="n">${n}</div><div><b>${esc(b.s.player.artistName)}</b><small>${esc(slotLine(b))}</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="continue">${b.s.dead ? 'Memorial' : 'Continue'}</button><button class="ghost" data-slot="${n}" data-do="new">${replacing ? 'Tap again to replace' : 'New'}</button></div></div>`;
+    return `<div class="slot"><div class="n">${n}</div><div><b>${esc(b.s.player.artistName)}</b><small>${esc(slotLine(b))}</small></div><div class="acts"><button class="gold" data-slot="${n}" data-do="continue">${b.s.dead ? 'Memorial' : 'Continue'}</button><button class="ghost" data-slot="${n}" data-do="new">${replacing ? 'Tap again to replace' : 'New'}</button><button class="ghost del" data-slot="${n}" data-do="delete">Delete</button></div></div>`;
   }).join('');
   $('titleStatus').textContent = filled ? `${filled} of 4 save slots used. Each slot autosaves every second.` : 'No saves found on this device — pick a slot and start a new career.';
 }
@@ -167,6 +167,13 @@ $('slots').addEventListener('click', (e) => {
   if (b.dataset.do === 'continue') { setSlot(n); const sv = slotSaves[n].s, fresh = intro.freshCareer(sv) && !/[?&]nointro\b/.test(location.search);
     if (fresh) intro.startIntro(sv);
     startGame(sv); if (fresh) { saveNow('intro'); showWelcome(sv); } return; }
+  if (b.dataset.do === 'delete') {
+    openPanel(`<h2>Delete this career?</h2><p><b>${esc(slotSaves[n].s.player.artistName)}</b> · ${esc(slotLine(slotSaves[n]))}</p><p>It will be gone for good. Your other slots aren't touched.</p>
+      <div class="row"><button class="ghost" data-action="close">Keep it</button><button style="background:var(--red);color:#fff" data-action="del">Delete slot ${n}</button></div>`, (act) => {
+      if (act !== 'del') return; closePanel(); slotSaves[n] = null; renderSlots(); deleteSlot(n);
+    });
+    return;
+  }
   if (slotSaves[n] && !(armed.n === n && Date.now() - armed.t < 4000)) { armed = { n, t: Date.now() }; renderSlots(); setTimeout(() => { if (R.mode === 'title') renderSlots(); }, 4100); return; }
   armed = { n: 0, t: 0 }; setSlot(n);
   if (!est.unlocked(Object.values(slotSaves))) { R.pendingEst = null; startCreator(); return; }
