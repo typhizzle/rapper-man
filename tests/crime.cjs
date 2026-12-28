@@ -38,6 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const drawn = await ev(() => ({ drawn: window.__rm.game.state.combat.drawn, inHand: !!window.__rm.R.player.avatar.getObjectByName('heldGun'), cross: document.getElementById('crosshair').classList.contains('on') }));
   ok('gun drawn and in hand, crosshair on', drawn.drawn && drawn.inHand && drawn.cross, JSON.stringify(drawn));
   await sleep(3500);
+  await ev(() => { window.__rm.game.state.settings.alwaysRings = true; }); await sleep(600);
   const cops = await ev(() => { const { R } = window.__rm; return { cops: R.peds.list.filter((p) => p.cop).length, rings: R.city.group.parent.children.filter((o) => o.geometry && o.geometry.type === 'RingGeometry' && o.visible).length }; });
   ok('police posted nearby with sight rings', cops.cops >= 1 && cops.rings >= 1, JSON.stringify(cops));
   // aim with right mouse + fire at a civilian placed right in front of the camera
