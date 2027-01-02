@@ -36,9 +36,9 @@ export function playerTierIdx() { return ind.playerTierIdx(); }
 
 export function ensureBeef(s = game.state) { if (!s.beef) s.beef = { beefs: [], pending: [], npcTracks: [], nextId: 1 }; return s.beef; }
 export const beefWith = (name) => ensureBeef().beefs.find((b) => b.target === name && b.status === 'active');
-function beefFor(name) {
+function beefFor(name, id = null) {
   const B = ensureBeef(); let b = beefWith(name);
-  if (!b) { const t = target(name); b = { id: 'f' + (B.nextId++), target: name, targetId: t ? t.id : null, startedDay: dayIndex(), heat: 0, events: [], status: 'active', playerTracks: 0, theirTracks: 0 }; B.beefs.push(b); }
+  if (!b) { const t = target(id ?? name); b = { id: 'f' + (B.nextId++), target: name, targetId: t ? t.id : null, startedDay: dayIndex(), heat: 0, events: [], status: 'active', playerTracks: 0, theirTracks: 0 }; B.beefs.push(b); }
   return b;
 }
 const note = (b, who, kind, text, extra = {}) => { b.events.push({ day: dayIndex(), who, kind, text, ...extra }); bus.emit('toast', text); if (kind === 'diss' || kind === 'noticed') ind.news(text, b.targetId != null ? [b.targetId] : [], 'beef'); };
@@ -48,7 +48,7 @@ export function onDissReleased(x) {
   const s = game.state, t = target(x.dissId ?? x.diss); if (!t || !x.stats) return;
   const gap = t.tierIdx - playerTierIdx();
   const r = new Rng(`${s.worldSeed}:diss:${x.id}`);
-  const b = beefFor(t.name); b.playerTracks++; b.heat += 1;
+  const b = beefFor(t.name, t.id); b.targetId ??= t.id; b.playerTracks++; b.heat += 1;
   if (t.deceased) {
     x.stats.base *= 0.8; s.career.fans *= 0.96;
     note(b, 'world', 'backlash', `Fans aren't happy you dissed ${t.name}, who passed away. You lost some fans.`); b.status = 'over'; return;
@@ -75,7 +75,7 @@ function process(day) {
   const due = B.pending.filter((p) => p.due <= day); B.pending = B.pending.filter((p) => p.due > day);
   for (const p of due) {
     const b = B.beefs.find((q) => q.id === p.beef); if (!b) continue;
-    const t = target(b.targetId ?? b.target), me = s.player.artistName, r = new Rng(`${s.worldSeed}:resp:${b.id}:${b.events.length}`);
+    const t = target(b.targetId ?? b.target); if (!t) continue; const me = s.player.artistName, r = new Rng(`${s.worldSeed}:resp:${b.id}:${b.events.length}`);
     if (p.kind === 'diss') {
       const track = npcDiss(t, b, r);
       note(b, b.target, 'diss', `${b.target} fired back with a diss track: "${track.title}". Go listen and respond.`, { track: track.id });
@@ -88,7 +88,7 @@ function process(day) {
     if (r.chance(0.04)) {
       const pool = targets().filter((t) => !t.deceased && Math.abs(t.tierIdx - mine) <= 1 && !beefWith(t.name));
       for (const t of pool) if (t.tierIdx > mine) ind.addBoost(t.id, 0);
-      if (pool.length) { const t = r.pick(pool); const b = beefFor(t.name); const track = npcDiss(t, b, r); note(b, t.name, 'diss', `${t.name} just dropped a diss track about YOU: "${track.title}". Listen and decide if you'll respond.`, { track: track.id }); }
+      if (pool.length) { const t = r.pick(pool); const b = beefFor(t.name, t.id); const track = npcDiss(t, b, r); note(b, t.name, 'diss', `${t.name} just dropped a diss track about YOU: "${track.title}". Listen and decide if you'll respond.`, { track: track.id }); }
     }
   }
 }

@@ -26,6 +26,30 @@ const pct = (q) => Math.round((q || 0) * 100);
 let ui = { place: 'phone', view: 'songs', songId: null, producerId: null, relId: null, beefName: null, theme: null, onChange: null, simResult: null, busy: '', writeAbort: null };
 let caps = { writer: null, vocal: null };
 
+// ---------- release day: plays, likes and comments coming in ----------
+const REACT = {
+  good: ['this on repeat already 🔥', 'WAIT this is hard', 'who is this?? why am I just finding them', 'the beat AND the bars, yeah', 'sending this to everybody', 'you about to blow up fr', 'no skips'],
+  ok: ['ok I see you', 'kinda catchy ngl', 'solid, want to hear more', 'the hook is growing on me', 'not bad at all', 'potential 👀'],
+  bad: ['mix is a little rough', 'keep practicing', 'not for me', 'the idea is there tho', 'who let this drop', 'next one will be better 🙏'],
+};
+const WHO = ['jay', 'kee', 'tasha', 'dre', 'nia', 'ace', 'mo', 'lex', 'ty', 'rico', 'bri', 'zay'];
+function liveCard(r) {
+  return `<div class="livecard"><div class="lvTop"><span class="lvDot"></span> LIVE · out now</div><div class="lvNums"><div><b id="lvPlays">0</b><small>plays so far</small></div><div><b id="lvLikes">0</b><small>likes</small></div></div><div class="lvFeed" id="lvFeed"></div><p class="hint">Plays keep coming in all day. Check back any time.</p></div>`;
+}
+let liveTimer = null;
+function runLive(r) {
+  clearInterval(liveTimer); const goal = music.liveRelease(r), seenBefore = r.watched || 0, t0 = performance.now(), q = music.song(r.songIds[0])?.quality || 0.3; r.watched = goal.plays;
+  const n = Math.min(6, goal.plays < 5 ? 1 : 2 + Math.floor(Math.log10(goal.plays + 1) * 1.6)); let shown = 0, salt = r.id.length * 7 + goal.plays;
+  const pool = q > 0.62 ? [...REACT.good, ...REACT.good, ...REACT.ok] : q > 0.4 ? [...REACT.ok, ...REACT.good.slice(0, 3), ...REACT.bad.slice(0, 2)] : [...REACT.bad, ...REACT.ok.slice(0, 3)];
+  liveTimer = setInterval(() => {
+    const a = $('lvPlays'), b = $('lvLikes'), f = $('lvFeed'); if (!a || !f) return clearInterval(liveTimer);
+    const k = Math.min(1, (performance.now() - t0) / 5000), e = 1 - Math.pow(1 - k, 2);
+    a.textContent = fmt(seenBefore + (goal.plays - seenBefore) * e); b.textContent = fmt(goal.likes * e);
+    if (shown < n && k >= (shown + 0.6) / (n + 0.4)) { const d = document.createElement('div'); d.innerHTML = `<b>@${WHO[(salt * 5 + shown * 3) % WHO.length]}${(salt * 13 + shown * 37) % 90 + 10}</b> `; d.append(pool[(salt + shown * 5) % pool.length]); f.prepend(d); shown++; }
+    if (k >= 1 && shown >= n) clearInterval(liveTimer);
+  }, 60);
+}
+
 // place: 'home' | 'block' | 'pro' | 'phone'
 export function openStudio(place, ctx) {
   ui = { ...ui, place, theme: ctx.theme, onChange: ctx.onChange || null, industry: ctx.industry || null, view: ctx.view || (ui.view === 'edit' && music.song(ui.songId) ? 'edit' : 'songs') };
@@ -158,9 +182,10 @@ const VIEWS = {
   reldetail() {
     const r = music.release(ui.relId);
     if (r && r.day < dayIndex()) bus.emit('uiOpened', 'results');   // the intro waits until there are numbers to look at
-    return `<div class="row"><button data-action="tab" data-v="release">← Releases</button></div><h3>${esc(r.title)}</h3>
+    const isNew = r.day === dayIndex(); if (isNew) setTimeout(() => runLive(r), 30);
+    return `<div class="row"><button data-action="tab" data-v="release">← Releases</button></div>${isNew ? liveCard(r) : ''}<h3>${esc(r.title)}</h3>
       <p>${music.RELEASE_TYPES[r.type].name} · out ${esc(formatDate(r.day * 1440))} · promotion ${money(r.promo)} · you had ${fmt(r.fansAtRelease)} fans at release</p>
-      <div class="stats4"><div><b>${fmt(r.stats.day1)}</b><small>first day</small></div><div><b>${fmt(r.stats.week1)}</b><small>first week</small></div><div><b>${fmt(r.stats.streams)}</b><small>total streams</small></div><div><b>${money(r.stats.revenue)}</b><small>earned</small></div><div><b>${fmt(r.stats.likes || 0)}</b><small>likes</small></div></div>
+      <div class="stats4"><div><b>${isNew ? '…' : fmt(r.stats.day1)}</b><small>first day</small></div><div><b>${fmt(r.stats.week1)}</b><small>first week</small></div><div><b>${fmt(r.stats.streams)}</b><small>total streams</small></div><div><b>${money(r.stats.revenue)}</b><small>earned</small></div><div><b>${fmt(r.stats.likes || 0)}</b><small>likes</small></div></div>
       ${r.songIds.map((id) => { const x = music.song(id); return `<div class="sec"><b>${esc(x.title)}</b>${statsBlock(x)}</div>`; }).join('')}`;
   },
   beef() {
@@ -308,7 +333,7 @@ async function onAction(act, ds) {
       ui.onChange && ui.onChange('release'); return go('reldetail', { relId: r.rel.id, busy: r.msg });
     }
     case 'reldetail': return go('reldetail', { relId: ds.id });
-    case 'respond': { const y = music.newSong(`Response to ${ds.n}`.slice(0, 60), s.player.genre); y.diss = ds.n; return go('edit', { songId: y.id }); }
+    case 'respond': { const y = music.newSong(`Response to ${ds.n}`.slice(0, 60), s.player.genre); y.diss = ds.n; y.dissId = beef.beefWith(ds.n)?.targetId ?? null; return go('edit', { songId: y.id }); }
     case 'squash': beef.endBeef(ds.n); return render();
     case 'listen': return go('listen', { trackId: ds.id });
     case 'npcbeat': { const t = beef.npcTrack(ui.trackId); if (beatPlayer.playing && beatPlayer.playing.id === 'npcbeat') beatPlayer.stop(); else beatPlayer.play(t.beat); return render(); }

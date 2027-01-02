@@ -5,7 +5,7 @@
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { Rng } from '../core/rng.js';
-import { dayIndex, advance, dateOf } from './calendar.js';
+import { dayIndex, advance, dateOf, totalMinutes } from './calendar.js';
 import { transact, spend, money } from './economy.js';
 import { restore } from './needs.js';
 import { barStats, MIN_WORDS } from '../music/lyrics.js';
@@ -167,6 +167,7 @@ export function releaseMusic({ type, title, songIds, promo = 0, baseId }) {
     if (s.deal) x.deal = { labelId: s.deal.labelId, signedWeek: s.deal.signedWeek, royalty: s.deal.royalty, masters: s.deal.masters };
     const focus = type === 'single' ? 1 : (i === 0 ? 0.9 : 0.55) * projectBoost;
     x.stats = startRun(x, rel, focus * fatigue(songsThisYear()) * kf, promo / Math.max(1, songIds.length) * (type === 'single' ? 1 : 1.5));
+    x.stats.dropMin = totalMinutes();
     if (first && i === 0) x.stats.bonus = { ...FIRST_SONG };
     lvl.addXp(lvl.SONG_XP_NOW, `Released "${x.title}"`);
   });
@@ -222,25 +223,41 @@ function priorMonthAvg(x) {
   const prev = game.state.music.songs.filter((q) => q !== x && q.stats && q.stats.xpDone);
   return prev.length ? prev.reduce((a, q) => a + q.stats.month1, 0) / prev.length : 0;
 }
+// What one song does on one day. Pure: the same song, day and situation always give the same answer.
+function dayRun(x, day) {
+  const s = game.state, c = s.career, st = x.stats, d = day - st.day, nOut = s.music.songs.filter((q) => q.stats).length;
+  const r = new Rng(`${s.worldSeed}:day:${x.id}:${day}`);
+  // Playlists add up (not multiply) and reach new listeners, not your existing fans.
+  const pl = Math.min(4, 1 + st.playlists.filter((p) => p.until >= day).reduce((a, p) => a + (p.boost - 1), 0));
+  // Existing fans keep listening a little (catalogue), so a fanbase lifts every song.
+  const catalogue = c.fans * 0.03 * x.quality / Math.max(10, nOut);   // your fans' plays are shared across your catalogue
+  const fs = st.fanShare ?? 0.5, mult = r.float(0.82, 1.18) * buzzMult() * (0.85 + 0.3 * streamFactor(x.genre, s.cityId) / 1.35);
+  const cv = st.base * curve(st, d), core = cv * (fs + (1 - fs) * pl), spk = st.base * (1 - fs) * spike(st, d) * pl;
+  let n = Math.max(0, Math.round((core + spk + catalogue) * mult));
+  // First song: 500 extra plays over its first three days and 10 likes from people curious about a new artist.
+  let bonusN = 0; if (st.bonus && d < 3) { bonusN = d < 2 ? Math.round(st.bonus.streams / 3) : st.bonus.streams - 2 * Math.round(st.bonus.streams / 3); n += bonusN; }
+  const likes = Math.round(n * (0.006 + 0.03 * x.quality * x.quality) * r.float(0.7, 1.3)) + (st.bonus && d === 0 ? st.bonus.likes : 0);
+  return { n, likes, pl, fs, mult, cv, spk, bonusN };
+}
+// Release day, live: how many plays and likes are in so far. They build through the day and are counted for good at midnight.
+export function liveRun(x) {
+  const st = x.stats; if (!st) return { plays: 0, likes: 0 };
+  if (st.day !== dayIndex()) return { plays: st.total, likes: st.likes || 0 };
+  const p = dayRun(x, st.day), from = st.dropMin ?? totalMinutes(), end = (st.day + 1) * 1440;
+  const f = Math.min(1, 0.15 + 0.85 * Math.pow(Math.max(0, totalMinutes() - from) / Math.max(30, end - from), 0.6));
+  st.live = Math.max(st.live || 0, Math.round(p.n * f)); st.liveLikes = Math.max(st.liveLikes || 0, Math.round(p.likes * f));
+  return { plays: st.live, likes: st.liveLikes };
+}
+export function liveRelease(rel) { return rel.songIds.map(song).filter((x) => x && x.releaseId === rel.id).map(liveRun).reduce((a, b) => ({ plays: a.plays + b.plays, likes: a.likes + b.likes }), { plays: 0, likes: 0 }); }
 // One game day for every released song.
 export function simulateDay(day = dayIndex()) {
   const s = game.state; if (!s) return null; const c = s.career; ensureMusic(s);
-  let streamsToday = 0, fansToday = 0, money = 0; const news = []; const nOut = s.music.songs.filter((q) => q.stats).length;
+  let streamsToday = 0, fansToday = 0, money = 0; const news = [];
   for (const x of s.music.songs) {
     const st = x.stats; if (!st) continue;
     const d = day - st.day; if (d < 0) continue;
-    const r = new Rng(`${s.worldSeed}:day:${x.id}:${day}`);
-    // Playlists add up (not multiply) and reach new listeners, not your existing fans.
-    const pl = Math.min(4, 1 + st.playlists.filter((p) => p.until >= day).reduce((a, p) => a + (p.boost - 1), 0));
-    // Existing fans keep listening a little (catalogue), so a fanbase lifts every song.
-    const catalogue = c.fans * 0.03 * x.quality / Math.max(10, nOut);   // your fans' plays are shared across your catalogue
-    const fs = st.fanShare ?? 0.5, mult = r.float(0.82, 1.18) * buzzMult() * (0.85 + 0.3 * streamFactor(x.genre, s.cityId) / 1.35);
-    const cv = st.base * curve(st, d), core = cv * (fs + (1 - fs) * pl), spk = st.base * (1 - fs) * spike(st, d) * pl;
-    let n = (core + spk + catalogue) * mult;
-    n = Math.max(0, Math.round(n));
-    // First song: 500 extra plays over its first three days and 10 likes from people curious about a new artist.
-    let bonusN = 0; if (st.bonus && d < 3) { bonusN = d < 2 ? Math.round(st.bonus.streams / 3) : st.bonus.streams - 2 * Math.round(st.bonus.streams / 3); n += bonusN; }
-    const likes = Math.round(n * (0.006 + 0.03 * x.quality * x.quality) * r.float(0.7, 1.3)) + (st.bonus && d === 0 ? st.bonus.likes : 0);
+    const run = dayRun(x, day), { pl, fs, mult, cv, spk, bonusN } = run;
+    const n = Math.max(run.n, d === 0 ? st.live || 0 : 0), likes = Math.max(run.likes, d === 0 ? st.liveLikes || 0 : 0);   // never fewer than you already saw today
     st.likes = (st.likes || 0) + likes;
     if (st.traj === 'viral' && d === st.viralDay) news.push(`"${x.title}" is blowing up on social media!`);
     if (st.traj === 'resurgence' && d === st.resDay - 10) news.push(`"${x.title}" is getting a second life — people are rediscovering it.`);
@@ -258,7 +275,7 @@ export function simulateDay(day = dayIndex()) {
     const rel = release(x.releaseId); if (rel) { rel.stats.likes = (rel.stats.likes || 0) + likes; rel.stats.streams += n; if (d === 0) rel.stats.day1 += n; if (d < 7) rel.stats.week1 += n; rel.stats.revenue += rev; }
     recordPlayerStreams(x.genre, n);
     const units = st.total / 150; const cert = CERTS.find(([u]) => units >= u);
-    if (cert && st.cert !== cert[1]) { st.cert = cert[1]; news.push(`"${x.title}" is certified ${cert[1]}!`); lvl.addXp(/Diamond/.test(cert[1]) ? 3 : /Multi|\d×/.test(cert[1]) ? 1.5 : /Platinum/.test(cert[1]) ? 1 : 0.5, `"${x.title}" ${cert[1]}`); }
+    if (cert && st.cert !== cert[1]) { st.cert = cert[1]; bus.emit('certified', { title: x.title, cert: cert[1] }); news.push(`"${x.title}" is certified ${cert[1]}!`); lvl.addXp(/Diamond/.test(cert[1]) ? 3 : /Multi|\d×/.test(cert[1]) ? 1.5 : /Platinum/.test(cert[1]) ? 1 : 0.5, `"${x.title}" ${cert[1]}`); }
     streamsToday += n;
   }
   // Fans drift away slowly if you go quiet for two months.

@@ -78,12 +78,12 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await tipIs(/See how your song did/, 'then your song stats, after a short break');
     await page.evaluate(() => document.querySelector('#introCard [data-i="gottip"]').click()); await sleep(600); ok(!/song did/.test(await page.evaluate(() => { const c = document.getElementById('introCard'); return c.classList.contains('hidden') ? '' : c.textContent; })), 'Got it dismisses a tip');
     await tipIs(/Tell people|Get around/, 'the next tip comes later, one at a time');
-    await page.evaluate(() => document.querySelector('#introCard [data-i="tipsoff"]').click()); await sleep(500); ok(await page.evaluate(() => document.getElementById('introCard').classList.contains('hidden') && !__rm.intro.introTarget()), 'No more tips turns them off');
-    await page.keyboard.press('Escape'); await sleep(300); await page.evaluate(() => [...document.querySelectorAll('#panelCard button')].find((e) => e.textContent === 'Game guide').click()); await sleep(300);
+    await page.evaluate(() => document.querySelector('#introCard [data-i="tipsoff"]').click()); await sleep(500); ok(await page.evaluate(() => !document.querySelector('#introCard [data-i="tipsoff"]') && /Goal/.test(document.getElementById('introCard').textContent)), 'No more tips turns them off, the goal shows instead');
+    await page.keyboard.press('Escape'); await sleep(300); await page.evaluate(() => [...document.querySelectorAll('#panelCard button')].find((e) => e.textContent === 'Help').click()); await sleep(300);
     ok(/Game guide/.test(await page.textContent('#panelCard')) && /Get a job/.test(await page.textContent('#panelCard')), 'menu Game guide lists the tips');
     await page.screenshot({ path: OUT + '/intro-guide.png' });
     await page.evaluate(() => window.__rm.saveNow('t')); await page.reload(); await page.waitForSelector('#title:not(.hidden)'); await page.click('[data-slot="1"][data-do="continue"]').catch(() => page.click('[data-slot="1"]')); await sleep(1500);
-    ok(await page.evaluate(() => window.__rm.game.state.intro.done && document.getElementById('introCard').classList.contains('hidden')), 'finished intro stays finished after reload');
+    ok(await page.evaluate(() => window.__rm.game.state.intro.done && !/[1-5]\/5/.test(document.getElementById('introCard').textContent)), 'finished intro stays finished after reload');
     ok(!errors.length, 'no errors ' + errors.join(' | '));
     await page.close(); }
   // ---------- phone portrait, landscape: layout + touch hints + skip ----------
@@ -100,7 +100,7 @@ function overlaps(page) { return page.evaluate(() => { const c = document.getEle
     await page.screenshot({ path: `${OUT}/intro-${name}.png` });
     await page.evaluate(() => document.querySelector('#introCard [data-i="skip"]').click()); await sleep(200);
     await page.evaluate(() => document.querySelector('#introCard [data-i="skip"]').click()); await sleep(400);
-    ok(await page.evaluate(() => window.__rm.game.state.intro.done && document.getElementById('introCard').classList.contains('hidden')), name + ': skip (with confirm) hides the intro');
+    ok(await page.evaluate(() => window.__rm.game.state.intro.done && !/[1-5]\/5/.test(document.getElementById('introCard').textContent)), name + ': skip (with confirm) hides the intro');
     ok(!errors.length, name + ': no errors ' + errors.join(' | '));
     await ctx.close(); }
   // ---------- an old save (no intro field) gets no intro ----------

@@ -104,6 +104,22 @@ function addNpc(c, at, opts) {
   p.avatar.position.y = ctx.R.world.groundY(at.x, at.z);
   return p;
 }
+// Someone who walks up to you. onMeet when they reach you, onGone if you leave or something happens first.
+export function walkUp(c, { onMeet, onGone, speed = 3.4 } = {}) {
+  const at = spawnAround(13, 20); if (!at) return null;
+  const p = addNpc(c, at, { t: 30, hp: 100 }); let met = false;
+  p.leave = () => { p.keep = false; p.dirA = Math.random() * 6.28; p.t = 5; p.ext = celebAI; };
+  p.ext = (dt, q, d) => {
+    if (!alive(q)) { if (!met) { met = true; onGone && onGone(); } return lying(q, dt); }
+    if (q.scared) { if (!met) { met = true; onGone && onGone(); } return fleeAI(dt, q); }
+    const pl = ctx.R.player.pos; q.t -= dt;
+    if (!met && (q.t <= 0 || d > 45)) { met = true; q.leave(); onGone && onGone(); return; }
+    const sp = d > 1.9 ? moveNpc(q, pl.x - q.x, pl.z - q.z, d > 8 ? speed * 1.6 : speed, dt) : 0;
+    face(q, pl.x, pl.z, dt); place(q); q.avatar.userData.animate(dt, sp);
+    if (!met && d <= 2.3) { met = true; onMeet(q); }
+  };
+  return p;
+}
 function spawnCop(at, mode = 'chase') {
   const c = { id: 'cop' + (++seq), name: 'Officer ' + ['Diaz', 'Brooks', 'Nguyen', 'Walker', 'Patel', 'Kim', 'Reyes', 'Hall'][seq % 8], firstName: 'Officer', appearance: copLook(seq), district: 'downtown' };
   return addNpc(c, at, { cop: true, gun: 'pistol', hp: 130, mode, ext: copAI, cool: 1 + Math.random() });
@@ -173,7 +189,7 @@ function muggerAI(dt, p, d) {
   S.yieldUntil = performance.now() + 600;
   if (!S.muggerWarned) { S.muggerWarned = true; p.t = 7; ctx.toast(`"Run your pockets!" ${key('Press X', 'Tap Give up')} to hand it over, or fight back.`, 6500); }
   p.t -= dt;
-  if (consume('surrender')) { const cash = Math.min(Math.max(0, game.state.finances.cash), 400 + Math.round(Math.random() * 800)); transact(-cash, 'Robbed on the street'); const lost = life.loseWorn(); ctx.relook(); ctx.toast(`You handed over ${money(cash)}${lost.length ? ` and your ${lost.join(', ').toLowerCase()}` : ''}. They ran off.`, 5000); p.mode = 'leave'; p.ext = fleeAI; p.from = { x: pl.x, z: pl.z }; p.fleeT = 12; p.keep = false; p.hostile = false; S.muggerWarned = false; return; }
+  if (consume('surrender')) { const cash = Math.min(Math.max(0, game.state.finances.cash), Math.max(60, Math.round(game.state.finances.cash * 0.35)), 400 + Math.round(Math.random() * 800)); transact(-cash, 'Robbed on the street'); const lost = life.loseWorn(); ctx.relook(); ctx.toast(`You handed over ${money(cash)}${lost.length ? ` and your ${lost.join(', ').toLowerCase()}` : ''}. They ran off.`, 5000); p.mode = 'leave'; p.ext = fleeAI; p.from = { x: pl.x, z: pl.z }; p.fleeT = 12; p.keep = false; p.hostile = false; S.muggerWarned = false; return; }
   if (p.t <= 0 || cb.ensureCombat().drawn) { p.mode = 'attack'; p.keepD = 6; S.muggerWarned = false; ctx.toast('They\'re shooting!', 1500); }
 }
 function guardAI(dt, p, d) {

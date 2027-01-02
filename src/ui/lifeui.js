@@ -23,6 +23,9 @@ import * as stage from './stageui.js';
 import * as shows from '../systems/shows.js';
 import * as agenda from '../systems/agenda.js';
 import * as jobs from '../systems/jobs.js';
+import * as menus from './menus.js';
+import * as rv from '../systems/rival.js';
+import * as music from '../systems/music.js';
 
 let ctx = {};
 export function initLife(c) { ctx = c; }
@@ -51,9 +54,9 @@ export function openPhone(app = 'home', arg) {
   if (app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
   if (app === 'videos') return stage.openVideos();
   if (app === 'awards') return stage.openAwards();
-  const views = { home: phoneHome, work: workApp, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family, wedplan, wedding, garage: () => cars.garageView() };
+  const views = { home: phoneHome, work: workApp, contacts, contact: contactView, clout, calendar, bank, homes, biz: bizApp, travel, family, wedplan, wedding, garage: () => cars.garageView(), goals: goalsApp, rival: rivalApp };
   const v = (views[app] || phoneHome)(arg);
-  openPanel(`<div class="phone">${v.html}</div>`, (act, ds, el) => {
+  openPanel(`<div class="phone${app === 'home' || !views[app] ? ' handset' : ''}">${v.html}</div>`, (act, ds, el) => {
     if (act === 'app' && ds.app === 'shows') return stage.openShows(shows.tonight() ? 'upcoming' : 'book');
     if (act === 'app' && ds.app === 'videos') return stage.openVideos();
     if (act === 'app' && ds.app === 'awards') return stage.openAwards();
@@ -62,13 +65,29 @@ export function openPhone(app = 'home', arg) {
     if (act === 'ext') { closePanel(); return ctx[ds.fn] && ctx[ds.fn](); }
     v.on && v.on(act, ds, el);
   }, null, { wide: app !== 'home', plain: true });
+  document.getElementById('panelCard').classList.toggle('phoneCard', app === 'home' || !views[app]);
+}
+function goalsApp() {
+  return { html: `<h2>⭐ Goals</h2>${menus.goalsView()}<div class="row">${back()}</div>`, on: (a) => { if (a === 'goalCard') { const g = game.state.goals; g.off = !g.off; openPhone('goals'); } } };
+}
+function rivalApp() {
+  return { html: `${menus.rivalView()}<div class="row">${back()}</div>`, on: (a) => {
+    const r = rv.rival(); if (!r) return;
+    if (a === 'rTrash') { toast(rv.trashTalk(), 4000); return openPhone('rival'); }
+    if (a === 'rRespect') { toast(rv.respect(), 4000); return openPhone('rival'); }
+    if (a === 'rProfile') { closePanel(); return openArtist(r.id); }
+    if (a === 'rDiss') { const y = music.newSong(`Diss for ${r.name}`.slice(0, 60), game.state.player.genre); y.diss = r.name; y.dissId = r.id; closePanel(); return ctx.song(y.id); }
+    if (a === 'rTeam') { const q = rv.teamUp(document.getElementById('rvSong').value); toast(q.msg, 4500); ctx.save(); return openPhone('rival'); }
+  } };
 }
 function phoneHome() {
   const s = game.state, p = rel.partner();
-  return { html: `<h2>📱 Phone</h2><p class="muted">${cal.formatDate()} · ${cal.formatTime ? cal.formatTime() : ''} · ${money(s.finances.cash)}${p ? ` · ❤ ${esc(p.name)}` : ''}</p>
-    <div class="apps">${[...APPS].sort((a, b) => MAIN_APPS.includes(b[0]) - MAIN_APPS.includes(a[0])).map(([id, n, i]) => `<button class="appbtn${MAIN_APPS.includes(id) ? '' : ' more'}" data-action="app" data-app="${id}"><span>${i}</span>${n}${id === 'calendar' && night.invitedTonight() ? ' •' : ''}${id === 'clout' && inbox.unread() ? ` <b class="badge">${inbox.unread()}</b>` : ''}</button>`).join('')}
-    <button class="appbtn first" data-action="ext" data-fn="music"><span>🎙️</span>Music</button><button class="appbtn more" data-action="ext" data-fn="industry"><span>📊</span>Industry</button><button class="appbtn moretoggle" data-action="moreapps"><span>⋯</span>More</button></div>
-    <div class="row"><button class="ghost" data-action="close">Put phone away</button></div>` };
+  const app = (id, n, i, more, badge = '') => `<button class="appbtn${more ? ' more' : ''}" data-action="app" data-app="${id}">${menus.icon(id, i)}${n}${badge}</button>`;
+  const extra = [...(s.goals && (!s.intro || s.intro.done) ? [app('goals', 'Goals', '⭐')] : []), ...(s.rival && s.rival.met && !s.rival.gone ? [app('rival', 'Rival', '🆚')] : [])].join('');
+  return { html: `${menus.phoneTop()}<div class="phCash">${money(s.finances.cash)}${p ? `<small>❤ ${esc(p.name)}</small>` : ''}</div>${menus.phoneWidget()}
+    <div class="apps"><button class="appbtn first" data-action="ext" data-fn="music">${menus.icon('music', '🎙️')}Music</button>${[...APPS].sort((a, b) => MAIN_APPS.includes(b[0]) - MAIN_APPS.includes(a[0])).map(([id, n, i]) => (id === APPS.find((a) => !MAIN_APPS.includes(a[0]))[0] ? extra : '') + app(id, n, i, !MAIN_APPS.includes(id), id === 'calendar' && night.invitedTonight() ? '<b class="badge">•</b>' : id === 'clout' && inbox.unread() ? `<b class="badge">${inbox.unread()}</b>` : '')).join('')}
+    <button class="appbtn more" data-action="ext" data-fn="industry">${menus.icon('industry', '📊')}Industry</button><button class="appbtn moretoggle" data-action="moreapps">${menus.icon('more', '⋯')}More</button></div>
+    <button class="phHome" data-action="close" aria-label="Put phone away"></button>` };
 }
 
 // ---------------- contacts & relationships ----------------
@@ -79,7 +98,7 @@ function statusLine(k) {
 function contacts() {
   const s = game.state, list = Object.values(s.contacts).sort((a, b) => (rel.isRomantic(b) - rel.isRomantic(a)) || b.friendship - a.friendship);
   return { html: `<h2>👥 Contacts</h2><p class="muted">Meet people by talking to them around the city, at clubs and parties.</p>
-    <div class="list">${list.map((k) => `<div class="item"><div><b>${esc(k.name)}</b>${k.artistId != null ? ' <span class="tag">artist</span>' : ''}<small>${statusLine(k)} · ${esc(k.job || '')}</small></div><button data-action="app" data-app="contact" data-arg="${esc(k.key)}">Open</button></div>`).join('') || '<p>No contacts yet.</p>'}</div>
+    <div class="list">${list.map((k) => `<div class="item"><div><b>${esc(k.name)}</b>${k.artistId != null ? ' <span class="tag">artist</span>' : ''}${menus.bar(rel.isRomantic(k) ? 'Romance' : 'Friendship', rel.isRomantic(k) ? k.romance : Math.max(0, k.friendship))}<small>${statusLine(k)} · ${esc(k.job || '')}</small></div><button data-action="app" data-app="contact" data-arg="${esc(k.key)}">Open</button></div>`).join('') || '<p>No contacts yet.</p>'}</div>
     <div class="row">${back()}</div>` };
 }
 function contactView(key) {

@@ -49,7 +49,7 @@ export function addXp(amount, why, s = game.state) {
   const before = c.level;
   c.xp += amount; c.level = levelFromXp(c.xp);
   c.xpLog.push({ why, xp: Math.round(amount * 100) / 100 }); if (c.xpLog.length > 30) c.xpLog.shift();
-  if (c.level > before) bus.emit('toast', `Rapper Level up! You're now level ${c.level}.`);
+  if (c.level > before) bus.emit('levelUp', { from: before, to: c.level });
   return c.level - before;
 }
 // Streams multiplier: a higher-rated artist gets taken more seriously by listeners and playlists.

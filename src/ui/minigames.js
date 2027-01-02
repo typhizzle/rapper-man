@@ -1,15 +1,15 @@
-// Shift minigames for the restaurant and retail jobs. Each lasts 60 real seconds and stands in for a whole shift.
+// Shift minigames for the restaurant and retail jobs. Each lasts 50 real seconds and stands in for a whole shift.
 // Controls: tap/click, or number keys to pick, Enter to serve/confirm, Backspace to clear.
 import { esc } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
-const SHIFT_SECONDS = 60;
+const SHIFT_SECONDS = 50;
 let active = null;
 export function miniOpen() { return !!active; }
 
 function shell(title, sub) {
   const el = $('mini'); el.classList.remove('hidden');
-  el.innerHTML = `<div class="mcard"><div class="mtop"><h2>${esc(title)}</h2><div class="mstat"><span id="mTime">60</span>s · <span id="mScore">0</span> done · <span id="mErr">0</span> mistakes</div></div><p class="msub">${esc(sub)}</p><div id="mBody"></div></div>`;
+  el.innerHTML = `<div class="mcard"><div class="mtop"><h2>${esc(title)}</h2><div class="mstat"><span id="mTime">${SHIFT_SECONDS}</span>s · <span id="mScore">0</span> done · <span id="mErr">0</span> mistakes</div></div><p class="msub">${esc(sub)}</p><div id="mBody"></div></div>`;
 }
 function close() { $('mini').classList.add('hidden'); $('mini').innerHTML = ''; removeEventListener('keydown', active.key); clearInterval(active.timer); active = null; }
 
@@ -52,7 +52,7 @@ export function runRestaurant(placeName, onDone) {
   const toggle = (it) => { const i = active.tray.indexOf(it); if (i >= 0) active.tray.splice(i, 1); else active.tray.push(it); draw(); };
   const serve = () => {
     const ok = active.tray.length === active.order.length && active.order.every((o) => active.tray.includes(o));
-    if (ok) { active.correct++; if ((performance.now() - active.orderT) / 1000 < 6) active.tips += 2; } else active.wrong++;
+    if (ok) { active.correct++; if ((performance.now() - active.orderT) / 1000 < 6) active.tips += 4; else active.tips += 1; } else active.wrong++;
     newOrder();
   };
   active.key = (e) => {
@@ -63,7 +63,7 @@ export function runRestaurant(placeName, onDone) {
   newOrder();
   runTimer(() => {
     const a = active, total = a.correct + a.wrong;
-    const perf = Math.min(1, a.correct / 9) * (total ? a.correct / total : 0);
+    const perf = Math.min(1, a.correct / 7.5) * (total ? a.correct / total : 0);
     results('Shift over', [`${a.correct} orders right, ${a.wrong} wrong.`, `Tips: $${a.tips}.`], onDone, { performance: perf, tips: a.tips });
   });
 }
@@ -103,7 +103,7 @@ export function runRetail(placeName, onDone) {
   newCustomer();
   runTimer(() => {
     const a = active, tot = a.served + a.wrong;
-    const perf = Math.min(1, a.served / 7) * (tot ? a.served / tot : 0);
-    results('Shift over', [`${a.served} customers served right, ${a.wrong} mistakes.`], onDone, { performance: perf, tips: 0 });
+    const perf = Math.min(1, a.served / 5.8) * (tot ? a.served / tot : 0);
+    results('Shift over', [`${a.served} customers served right, ${a.wrong} mistakes.`, `Tips: $${a.served * 3}.`], onDone, { performance: perf, tips: a.served * 3 });
   });
 }

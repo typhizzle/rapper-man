@@ -182,13 +182,14 @@ export function openBattles() {
     if (a === 'fight') return battleRound(Number(ds.id), ds.k, 0, []);
   }, null, { wide: true, plain: true });
 }
+export const streetBattle = (id) => battleRound(id, 'street', 0, []);
 const levelOf = (id) => ind.levelOf(id), tierOf = (id) => P.tierName(ind.tierIdxOf(id));
 let roundTimer = null;
 function battleRound(id, kind, k, done) {
   const name = P.nameOf(id);
-  if (k >= bat.ROUNDS) { const r = bat.battle(id, kind, done, { live: true }); return battleResult(r); }
+  if (k >= bat.roundsOf(kind)) { const r = bat.battle(id, kind, done, { live: true }); return battleResult(r); }
   const lines = ['That beat drops and the crowd starts yelling', `${name} steps up and talks crazy about you`, 'Last round. Everybody is filming.'];
-  openPanel(`<h2>Round ${k + 1} vs ${esc(name)}</h2><p class="muted">${esc(lines[k])}. <b id="bTime">${bat.ROUND_SECONDS}</b>s</p>
+  openPanel(`<h2>${kind === 'street' ? 'Street battle' : `Round ${k + 1}`} vs ${esc(name)}</h2><p class="muted">${esc(kind === 'street' ? 'People are circling up and pulling their phones out' : lines[k])}. <b id="bTime">${bat.ROUND_SECONDS}</b>s</p>
     ${Array.from({ length: bat.BARS }, (_, i) => `<input class="bbar" maxlength="140" placeholder="Bar ${i + 1}" style="width:100%;margin:4px 0">`).join('')}
     <div class="row"><button class="gold" data-action="go">Spit it</button></div>`, (a) => { if (a === 'go') finish(); });
   const t0 = performance.now(); clearInterval(roundTimer);

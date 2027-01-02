@@ -53,7 +53,7 @@ const CELEB = {
 const CELEB_BACK = { good: ['Real recognize real. Stay up.', 'Bet. Let\'s make something happen.', 'Appreciate that. Keep working.', '💯'], bad: ['Lol ok.', 'Whatever. Make a hit first.', 'We\'ll see.', 'Respect for responding I guess.'] };
 const fill = (t, s) => t.replace('{you}', s.player.artistName).replace('[my city]', s.cityId === 'la' ? 'LA' : s.cityId === 'ny' ? 'New York' : s.cityId.charAt(0).toUpperCase() + s.cityId.slice(1));
 
-function addDm(s, m) {
+export function addDm(s, m) {
   const so = ensureInbox(s); m.id = 'dm' + so.dmNext++; m.day = dayIndex(); m.read = false; m.thread = [{ me: false, text: m.text, day: m.day }];
   so.dms.push(m); if (so.dms.length > MAX_DMS) so.dms.splice(0, so.dms.length - MAX_DMS);
   return m;

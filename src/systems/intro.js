@@ -2,6 +2,7 @@
 // player through the basics. Each step finishes when the player actually does the thing (checked
 // from the save state), shows the right buttons for keyboard, controller or touch, and points
 // toward where to go with a gold marker on the minimap and a direction/distance readout.
+import * as goals from './goals.js';
 import { game } from '../core/state.js';
 import { bus } from '../core/events.js';
 import { GEAR_PRICE as GEAR } from './music.js';
@@ -130,6 +131,12 @@ function workTip() {
   const van = w.vanAway != null && ['drop', 'drive', 'unload'].includes(w.kind) ? `<span class="iVan">🚐 ${w.vanAway} m</span>` : '';
   return T && { title: T[0], text: T[1] + (w.vanAway != null ? ` Van: <b>${w.vanAway} m</b> away (white car on your map).` : ''), target: w.target, timer: (w.timer || '') + van };
 }
+// Once the intro is done, the card shows the goal you're chasing.
+function goalNow(s) { return s.intro.done && !s.intro.finished && s.goals && !s.goals.off && !ctx.inInterior() ? goals.current(s) : null; }
+function goalHtml(g, s) {
+  const t = goals.progressText(g, s), tg = g.where && ctx.nearest(g.where);
+  return `<div class="iHead"><span class="iNum">Goal</span><b>${g.title}</b>${arrow(s.intro.markerOff ? null : tg)}</div><p>${g.text}</p>${t ? `<div class="iBar"><i style="width:${goals.progressPct(g, s)}%"></i></div><span class="iSmall">${t}</span>` : ''}<div class="iRow">${tg ? `<button data-i="marker" class="iLink">${s.intro.markerOff ? 'Show marker' : 'Hide marker'}</button>` : ''}<button data-i="goaloff" class="iLink">Hide goal</button></div>`;
+}
 function ensureCard() {
   if (card) return card;
   card = document.createElement('div'); card.id = 'introCard';
@@ -140,7 +147,8 @@ function ensureCard() {
     if (b.dataset.i === 'noskip') { s.intro.confirmSkip = false; render(true); }
     if (b.dataset.i === 'marker') { s.intro.markerOff = !s.intro.markerOff; bus.emit('toast', s.intro.markerOff ? 'Quest marker off. Turn it back on from the tip card.' : 'Quest marker on. Follow the gold arrow.'); render(true); }
     if (b.dataset.i === 'gottip') { (s.intro.tips ||= {})[s.intro.tip] = true; render(true); }
-    if (b.dataset.i === 'tipsoff') { s.intro.tipsOff = true; bus.emit('toast', 'Tips off. The Game guide in the menu has them all.'); render(true); }
+    if (b.dataset.i === 'goaloff') { s.goals.off = true; bus.emit('toast', 'Goal hidden. It\'s still in the Goals app on your phone.'); render(true); }
+    if (b.dataset.i === 'tipsoff') { s.intro.tipsOff = true; bus.emit('toast', 'Tips off. Find them all under Help in the menu.'); render(true); }
     if (b.dataset.i === 'finish') { s.intro.finished = false; render(true); }
   });
   document.getElementById('hud').appendChild(card);
@@ -158,22 +166,22 @@ function arrow(t) {
 const el = () => card;
 function render(force) {
   const s = game.state, el = ensureCard();
-  if (!s || !s.intro || (s.intro.done && !s.intro.finished && !workTip() && !currentTip(s))) { el.classList.add('hidden'); document.body.classList.remove('introDock', 'introwork'); return; }
+  if (!s || !s.intro || (s.intro.done && !s.intro.finished && !workTip() && !currentTip(s) && !goalNow(s))) { el.classList.add('hidden'); document.body.classList.remove('introDock', 'introwork'); return; }
   let html;
   if (s.intro.finished) {
     html = `<div class="iHead"><b>That's the basics</b></div><p>Keep making music and show up to work. I'll give you a quick tip when something new comes up.</p><div class="iRow"><button data-i="finish" class="gold">Got it</button></div>`;
   } else {
-    const wt = workTip(), tip = !wt && currentTip(s), st = tip || STEPS[s.intro.step];
+    const wt = workTip(), tip = !wt && currentTip(s), goal = !wt && !tip && goalNow(s), st = tip || goal || STEPS[s.intro.step];
     const title = wt ? wt.title : st.title;
     if (title !== lastTitle) { lastTitle = title; openUntil = performance.now() + 7000; pinned = false; }
     const mk = `<button data-i="marker" class="iLink">${s.intro.markerOff ? 'Show marker' : 'Hide marker'}</button>`;
-    html = wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>${wt.target ? `<div class="iRow">${mk}</div>` : ''}`
+    html = goal ? goalHtml(goal, s) : wt ? `<div class="iHead"><span class="iNum work">💼<span class="iW"> Work</span></span><b>${wt.title}</b>${wt.timer ? `<span class="iTimer">${wt.timer}</span>` : ''}${arrow(wt.target)}</div><p>${wt.text}</p>${wt.target ? `<div class="iRow">${mk}</div>` : ''}`
       : `<div class="iHead"><span class="iNum">${tip ? 'Tip' : `${s.intro.step + 1}/${STEPS.length}`}</span><b>${st.title}</b>${arrow(st.target && st.target())}</div><p>${st.text(s)}</p>
       ${tip ? `<div class="iRow">${st.target && st.target() ? mk : ''}<button data-i="gottip" class="iLink">Got it</button><button data-i="tipsoff" class="iLink">No more tips</button></div>` : s.intro.confirmSkip ? '<div class="iRow"><span class="iSmall">Skip the intro?</span><button data-i="skip">Yes, skip</button><button data-i="noskip">Keep going</button></div>' : `<div class="iRow">${st.target ? mk : ''}<button data-i="skip" class="iLink">Skip intro</button></div>`}`;
   }
   if (force || html !== last) { el.innerHTML = html; last = html; }
   // With a menu open (Music, Phone…), the tip docks at the top of the screen above it, so you can read it while you follow it.
-  const pnl = document.getElementById('panel'), dock = !!(pnl && !pnl.classList.contains('hidden')) && !s.intro.finished;
+  const pnl = document.getElementById('panel'), dock = !!(pnl && !pnl.classList.contains('hidden')) && !s.intro.finished && !(goalNow(s) && !workTip() && !currentTip(s));
   const home = dock ? document.body : document.getElementById('hud');
   if (el.parentNode !== home) home.appendChild(el);
   el.classList.toggle('dock', dock); document.body.classList.toggle('introDock', dock);
@@ -213,7 +221,7 @@ export function updateIntro(dt) {
 export function introTarget() {
   const s = game.state; if (!ctx || !s || !s.intro || s.intro.markerOff) return null;   // the player can switch the gold marker off
   const wt = workTip(); if (wt) return wt.target || null;
-  const st = currentTip(s) || (s.intro.done ? null : STEPS[s.intro.step]); return st && st.target ? st.target() : null;
+  const st = currentTip(s) || (s.intro.done ? null : STEPS[s.intro.step]); if (!st) { const g = goalNow(s); return g && g.where ? ctx.nearest(g.where) : null; } return st.target ? st.target() : null;
 }
 
 // The help page in the menu: the five starter steps in one line, then short how-tos.

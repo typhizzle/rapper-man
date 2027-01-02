@@ -66,6 +66,10 @@ const cargoDbg = { debug: cgDebug, lift: cgLift, drop: cgDrop, take: cgTake };
 import * as cargo from './systems/cargo.js';
 import * as ft from './systems/fasttravel.js';
 import { initScrollHints } from './ui/scrollhint.js';
+import * as menus from './ui/menus.js';
+import * as fun from './systems/fun.js';
+import * as enc from './systems/encounters.js';
+import { celebrating, close as closeCelebrate, big as celebrateBig } from './ui/celebrate.js';
 initScrollHints();
 
 const $ = (id) => document.getElementById(id);
@@ -265,6 +269,8 @@ function startGame(s) {
   else { useCity(); const p = s.player.pos || homeDoor(); R.player.place(p.x, R.city.groundY(p.x, p.z), p.z, s.player.rotY || 0); R.cam.snap(R.player.pos, R.player.rotY + Math.PI); }
   if (!R.interior) { drive.refreshParked(); drive.refreshVan(); drive.refreshDisplays(); }
   showDropMarker();
+  const q = location.search; fun.startFun(s, !/[?&]nointro\b/.test(q) || /[?&]fun\b/.test(q));
+  if (!s.intro && !/[?&]nointro\b/.test(q)) s.intro = { done: true, tipsOff: true, skipped: true, seen: {}, tips: {}, v2: true };   // an established career: no tutorial, but goals and work tips still show
   R.mode = 'play'; $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing');
   resize(); startAutosave();
 }
@@ -650,7 +656,33 @@ function workGuide() {
   if (now >= sh.start - 60) return { kind: 'soon', place, start: cal.formatTime(sh.start), target: door() };
   return null;
 }
-life.initLife({ jobHowTo: (id) => jobHowTo(id), travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry() });
+life.initLife({ jobHowTo: (id) => jobHowTo(id), travel: travelTo, homeChanged, sleepHere, save: () => saveNow('life'), music: () => music_(atStudio()), sim: () => music_(atStudio(), 'sim'), industry: () => openIndustry(), song: (id) => music_(atStudio(), 'edit', id) });
+fun.initFun({
+  toast, save: () => saveNow('moment'), walkUp: (c, o) => street.walkUp(c, o), rob: () => street.startMugging(), streetBattle: (id) => stage.streetBattle(id),
+  startTalk: (p) => { R.talking = p; }, stopTalk: () => { R.talking = null; },
+  free: () => funFree(), flash: () => { const f = document.createElement('div'); f.className = 'camflash'; document.body.appendChild(f); setTimeout(() => f.remove(), 500); },
+  met: (r) => toast(`${r.name} is your rival now.`, 4000),
+  offerQuit: () => { const j = game.state.job; if (!j || j.task || j.van) return; openPanel(`<h2>Quit your job?</h2><p>Your music made more this week than ${esc(jobs.JOBS[j.id].title.toLowerCase())} pays. You can go full time as a rapper now, or keep the extra money coming in.</p><div class="row"><button class="gold" data-action="quit">Quit and go full time</button><button data-action="close">Keep the job for now</button></div>`, (a) => { if (a !== 'quit') return; const t = jobs.JOBS[j.id].title; jobs.quit(); closePanel(); bus.emit('journal', { icon: '🎉', text: `You quit your job (${t.toLowerCase()}) to rap full time.` }); celebrateBig({ tag: 'Full time', title: 'FULL-TIME RAPPER', sub: 'No more clocking in.', lines: ['Your days are yours now.'] }); saveNow('quit'); }); },
+});
+// Nothing else going on: outside, on foot, not wanted, hurt, working or in the intro.
+function funFree() { const s = game.state; return !!s && !R.interior && !drive.driving() && !panelOpen() && !miniOpen() && !dialogOpen() && !cargoOpen() && !celebrating() && crime.wanted() === 0 && !street.playerLocked() && !R.talking && (!s.intro || s.intro.done) && !workGuide() && !R.peds.list.some((p) => p.hostile && p.state !== 'dead'); }
+// A head shot of your character for the menus, redrawn only when your look changes.
+let faceKey = '', faceUrl = '';
+menus.setPortrait(() => {
+  const s = game.state, k = JSON.stringify(s.player.appearance); if (k === faceKey) return faceUrl; faceKey = k;
+  try {
+    const N = 192, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4 }); 
+    const av = buildAvatar(s.player.appearance, { shadows: false }), h = av.userData.height, cam = new THREE.PerspectiveCamera(24, 1, 0.1, 20), old = cAvatar && cAvatar.visible;
+    if (cAvatar) cAvatar.visible = false; av.userData.animate(0.016, 0); av.rotation.y = 0.35; cScene.add(av);
+    cam.position.set(0, h * 0.93, 1.75); cam.lookAt(0, h * 0.9, 0);
+    renderer.setRenderTarget(rt); renderer.render(cScene, cam); const px = new Uint8Array(N * N * 4); renderer.readRenderTargetPixels(rt, 0, 0, N, N, px); renderer.setRenderTarget(null);
+    cScene.remove(av); if (cAvatar) cAvatar.visible = old; rt.dispose();
+    const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N * 4; x += 4) { const a = ((N - 1 - y) * N * 4) + x, b = y * N * 4 + x; for (let q = 0; q < 3; q++) { const v = px[a + q] / 255; im.data[b + q] = 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); } im.data[b + 3] = 255; }
+    g.putImageData(im, 0, 0); faceUrl = c.toDataURL('image/png');
+  } catch (e) { renderer.setRenderTarget(null); faceUrl = ''; }
+  return faceUrl;
+});
 
 // Music screens. Buying home gear rebuilds the room so the gear appears.
 // Pressing N opens the music screens for wherever you are (home setup if you're home with gear, else phone).
@@ -774,7 +806,7 @@ function deliverDrop() {
   if (t.cargo && t.carry !== t.pkg) { toast(t.carry != null ? `You're holding #${t.carry}. This door needs package #${t.pkg}: swap it in the back of the van.` : `Grab package #${t.pkg} from the back of the van first.`, 3500); return; }
   if (t.cargo) { const b = t.cargo.find((x) => x.num === t.carry && !x.gone); if (b) b.gone = true; t.carry = null; t.cargo = t.cargo.filter((x) => !x.gone); }
   t.drops++; const onTime = t.left > 0; if (onTime) t.onTime++;
-  const tip = onTime ? Math.max(1, Math.round((t.left / t.limit) * 6)) : 0; t.tips += tip;
+  const tip = onTime ? Math.max(1, Math.round((t.left / t.limit) * 10)) : 0; s.stats.drops = (s.stats.drops || 0) + 1; t.tips += tip;
   toast(onTime ? `Delivered! +${money(jobs.wageOf())}${tip ? ` and ${money(tip)} tip` : ''}` : `Delivered late. +${money(jobs.wageOf())}, no tip.`);
   if (cal.totalMinutes() >= t.endMinute) return toReturnPhase(false);
   nextDrop(); saveNow('drop');
@@ -1044,18 +1076,20 @@ function openInventory() {
     s.inventory[it.id]--; restore('hunger', it.hunger); restore('energy', it.energy); openInventory();
   });
 }
+const MENU_FOOT = '<div class="row pmFoot"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div><p class="muted vtag">V 0.0.0002</p>';
 function openMenu(view = 'main') {
   const s = game.state, p = s.player, vg = p.voiceGender || (p.appearance && p.appearance.gender === 'female' ? 'female' : 'male');
   const genre = (GENRES.find((g) => g[0] === p.genre) || [])[1], pers = (PERSONALITIES.find((x) => x[0] === p.personality) || [])[1];
   const views = {
-    main: `<h2>${esc(p.artistName)}</h2><p>Slot ${currentSlot()} · ${cal.playerAge()} years old · ${esc(pers)} · ${esc(genre)} · ${esc(R.theme.name)}</p>
+    main: menus.lifeView({ place: R.theme.name, personality: pers, genre }),
+    goals: menus.goalsView(),
+    career: `<h3>Your career</h3>
       <div class="list">
         <div class="item"><div><b>Career</b><small>${esc(music.careerTier())} · ${s.music.songs.length} songs · ${s.music.releases.length} releases · ${Math.round(s.career.fans).toLocaleString('en-US')} fans · ${s.career.monthlyListeners.toLocaleString('en-US')} monthly listeners · Rapper Level ${s.career.level || 1} · world rank ${ind.playerRanks().world ? '#' + ind.playerRanks().world.toLocaleString('en-US') : 'counting…'}</small></div><button data-action="industry">Industry</button><button data-action="music">Music</button></div>
         <div class="item"><div><b>Day job</b><small>${s.job ? `${esc(jobs.JOBS[s.job.id].title)} at ${esc(R.theme.work[s.job.id])} · ${s.job.shifts} shifts · ${money(s.job.earned)} earned` : 'None. Workplaces are blue J markers on the map.'}</small></div></div>
         <div class="item"><div><b>Home</b><small>${esc(prop.homeInfo(s).name)}${prop.homeInfo(s).rentWeekly ? ` · rent ${money(prop.homeInfo(s).rentWeekly)}/week, charged Mondays` : ' · owned'}</small></div><button data-action="phone" data-app="homes">Homes</button></div>
         <div class="item"><div><b>Time in the city</b><small>${cal.formatDate()} · day ${cal.dayIndex() + 1} · walked ${(s.stats.metersWalked / 1000).toFixed(1)} km · ${s.stats.taxiRides} taxi rides</small></div></div>
-      </div>
-      <div class="row"><button class="gold" data-action="close">Resume</button><button data-action="v" data-v="people">People (${Object.keys(s.contacts).length})</button><button data-action="v" data-v="money">Money</button><button data-action="v" data-v="guide">Game guide</button><button data-action="v" data-v="settings">Settings</button><button data-action="v" data-v="backup">Save backup</button><button class="ghost" data-action="quit">Quit to title</button></div><p class="muted vtag">V 0.0.0002</p>`,
+      </div>`,
     people: `<h2>People you've met</h2><div class="list">${Object.values(s.contacts).sort((a, b) => b.friendship - a.friendship).map((k) => `<div class="item"><div><b>${esc(k.name)}</b><small>${esc(talk.relationshipLabel(k.friendship))} · friendship ${k.friendship} · ${esc(k.job)} · ${esc(R.theme.districts[k.district] || k.district)} · talked ${k.talks}×${k.knowsYouRap ? ' · knows you rap' : ''}</small></div></div>`).join('') || '<p>Nobody yet. Walk up to people and press E to talk.</p>'}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     money: `<h2>Money</h2><p>Cash <b>${money(s.finances.cash)}</b> · Net worth <b>${money(life.netWorth().total)}</b> (property equity ${money(life.netWorth().property)}, businesses ${money(life.netWorth().business)}) · Bills about ${money(life.weeklyBills())}/week</p><div class="list">${s.finances.ledger.slice(-14).reverse().map((l) => `<div class="item"><div>${esc(l.label)}<small>Day ${l.day + 1}</small></div><b style="color:${l.amount < 0 ? '#ff8a80' : '#9cff8a'}">${money(l.amount)}</b></div>`).join('')}</div><div class="row"><button data-action="v" data-v="main">Back</button></div>`,
     guide: `${intro.guideHtml()}<div class="row"><button data-action="v" data-v="main">Back</button><button data-action="introRestart">${s.intro && !s.intro.done ? 'Restart the intro' : 'Replay the intro'}</button></div>`,
@@ -1079,7 +1113,7 @@ function openMenu(view = 'main') {
       <textarea id="bk" readonly>${esc(exportSaveText())}</textarea>
       <div class="row"><button data-action="copy">Copy backup</button><button data-action="dl" id="dlBtn">Download file</button><button data-action="import">Import a backup</button><button data-action="v" data-v="main">Back</button></div><p class="hint" id="bkMsg">Last autosave: ${saveStatus.lastSave ? new Date(saveStatus.lastSave).toLocaleTimeString() : '—'}</p>`,
   };
-  openPanel(views[view], async (act, ds) => {
+  openPanel(menus.frame(view, views[view] + (view === 'main' || view === 'settings' ? MENU_FOOT : '')), async (act, ds) => {
     if (act === 'v') return openMenu(ds.v);
     if (act === 'music') return music_(atStudio());
     if (act === 'industry') return openIndustry();
@@ -1100,8 +1134,9 @@ function openMenu(view = 'main') {
     if (act === 'copy') { try { await navigator.clipboard.writeText(exportSaveText()); $('bkMsg').textContent = 'Copied. Paste it somewhere safe.'; } catch { $('bk').select(); $('bkMsg').textContent = 'Copy was blocked — select the text above and copy it manually.'; } return; }
     if (act === 'dl') { downloadBackup(); return; }
     if (act === 'import') { closePanel(); return openImport(false); }
+    if (act === 'goalCard') { s.goals.off = !s.goals.off; return openMenu('goals'); }
     if (act === 'quit') { saveNow('quit'); closePanel(); teardownWorld(); game.state = null; showTitle(); }
-  });
+  }, null, { wide: true, plain: true });
 }
 async function downloadBackup() {
   const name = `rapperman-${(game.state.player.artistName || 'save').replace(/[^a-z0-9]+/gi, '-')}.json`;
@@ -1160,6 +1195,8 @@ function frame() {
   intro.updateIntro(dt);
   const jailed = crime.inPrison() && R.interiorKind === 'prison';
   if (!modal) cal.tick(clockDt * (jailed ? crime.PRISON_SPEED : 1));
+  if (celebrating() && (consume('interact') || consume('pause') || consume('jump'))) closeCelebrate();
+  fun.updateFun(dt, { busy: modal || talking || street.playerLocked() || crime.wanted() > 0 || R.peds.list.some((p) => p.hostile && p.state !== 'dead'), free: funFree(), district: R.interior ? null : R.city.districtAt(R.player.pos.x, R.player.pos.z) });
   // one-shot actions
   if (miniOpen()) { input.pressed.clear(); }
   if (consume('pause')) { if (panelOpen()) closePanel(); else if (talking) { closeDialog(); R.talking = null; } else openMenu(); }
@@ -1248,7 +1285,7 @@ function boot() {
   renderer.setAnimationLoop(frame);
   $('loading').classList.add('hidden');
   showTitle();
-  window.__rm = { scene, cargoUi: { open: openVanBack, close: closeCargo, isOpen: cargoOpen, ...cargoDbg }, cargo, R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
+  window.__rm = { scene, fun, enc, cargoUi: { open: openVanBack, close: closeCargo, isOpen: cargoOpen, ...cargoDbg }, cargo, R, game, intro, drive, closePanel, street, cb, crime, lifestyle, cui, saveNow, cal, input, jobs, ind, music, night, prop, life, interact, findFocus, enterInterior, exitInterior, travelTo, est,
   concert: concertInfo, open: { music: music_, industry: openIndustry, phone: life.openPhone, shows: stage.openShows, videos: stage.openVideos, battles: stage.openBattles, awards: stage.openAwards, dealer: openDealer, gas: openGas, mechanic: openMechanic, map: openMap, menu: openMenu, gun: cui.openGunStore, jeweler: cui.openJeweler, hospital: cui.openHospital, police: cui.openPolice, trap: cui.openTrap, court: cui.openCourt, hotel: life.openHotel, furniture: life.openFurnitureShop } }; // test hook
 }
 const hot = window.claude && window.claude.hot;

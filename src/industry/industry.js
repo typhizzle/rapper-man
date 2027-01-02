@@ -38,11 +38,11 @@ let mapCache = { r: null, d: null, f: P.IDENTITY };
 export function popMap() { const i = I(); if (mapCache.r !== i.rawQ || mapCache.d !== i.dispQ) mapCache = { r: i.rawQ, d: i.dispQ, f: P.makeMap(i.rawQ, i.dispQ) }; return mapCache.f; }
 export function planOf(id) { world(); let p = C.plans.get(id); if (!p) { if (C.plans.size > 40000) C.plans.clear(); p = P.plan(C.W, id); C.plans.set(id, p); } return p; }
 export function boostOf(id, w = week()) { const b = I().boosts[id]; if (!b) return 0; return b[0] * Math.exp(-Math.max(0, w - b[1]) / b[2]); }
-export function addBoost(id, amt, tau = 10) { if (id == null || id < 0) return; const i = I(), w = week(); const cur = boostOf(id, w); i.boosts[id] = [Math.max(-20, Math.min(20, cur + amt)), w, tau]; }
+export function addBoost(id, amt, tau = 10) { if (id == null || id < 0) return; const rv = game.state.rival; if (rv && rv.id === id) return bus.emit('rivalBoost', { amt }); const i = I(), w = week(); const cur = boostOf(id, w); i.boosts[id] = [Math.max(-20, Math.min(20, cur + amt)), w, tau]; }
 export const achOf = (id) => I().ach[id] || 0;
 export function addAch(id, pts) { if (id === 'player') { game.state.career.ach = (game.state.career.ach || 0) + pts; return; } const i = I(); i.ach[id] = Math.round(((i.ach[id] || 0) + pts) * 100) / 100; }
 export function scoreOf(id, w = week()) { const W = world(), pl = planOf(id); return Math.max(0, Math.min(99.9, popMap()(P.baseScore(W, id, w, pl)) + boostOf(id, w))); }
-export function legacyOf(id, w = week(), score = scoreOf(id, w)) { return P.legacyBase(world(), id, w, score, planOf(id), achOf(id), popMap()); }
+export function legacyOf(id, w = week(), score = scoreOf(id, w)) { const rv = game.state.rival; return Math.max(rv && rv.id === id ? Math.min(rv.leg || 0, P.BANDS[7] - 0.05) : 0, P.legacyBase(world(), id, w, score, planOf(id), achOf(id), popMap())); }
 export const tierIdxOf = (id, w = week()) => P.tierIndexOf(legacyOf(id, w));
 export const isDeadNow = (id, w = week()) => P.isDead(planOf(id), w);
 export const levelOf = (id, w = week()) => P.npcLevel(world(), id, legacyOf(id, w));
@@ -392,9 +392,9 @@ function updateCharts(w) {
         const who = c.player ? 'player' : c.id, nm = c.player ? game.state.player.artistName : P.nameOf(c.id), title = c.player ? c.song.title : trackTitle(c.rel, c.t);
         addAch(who, cid === 'global' ? 0.5 : cid === 'us' ? 0.35 : 0.2);
         if (e[1] === 1 || st[c.k][3] !== 1) news(`#1 on the ${CHARTS.find((x) => x[0] === cid)[1]}: "${title}" by ${nm}${c.feat != null ? ` feat. ${P.nameOf(c.feat)}` : ''}.`, c.player ? [] : [c.id], 'chart');
-        if (c.player) bus.emit('toast', `"${title}" is #1 on the ${CHARTS.find((x) => x[0] === cid)[1]}!`);
+        if (c.player) bus.emit('chartMoment', { title, pos: 1, chart: CHARTS.find((x) => x[0] === cid)[1] });
       }
-      if (c.player && st[c.k][1] === 1) bus.emit('toast', `"${c.song.title}" entered the ${CHARTS.find((x) => x[0] === cid)[1]} at #${pos}`);
+      if (c.player && st[c.k][1] === 1 && pos > 1) bus.emit('chartMoment', { title: c.song.title, pos, chart: CHARTS.find((x) => x[0] === cid)[1] });
     });
     for (const k in st) if (w - st[k][2] > 10) delete st[k];   // off the chart 10+ weeks: forgotten (a later return is a new entry)
   }
